@@ -99,6 +99,11 @@ Revisar y corregir únicamente problemas introducidos o agravados por el run:
 No aplicar patrones de diseño por catálogo. Cada refactor debe eliminar un problema observable y
 mantener interfaces pequeñas, cohesión alta y complejidad oculta por el dueño correcto.
 
+## Gate de UI
+
+Si el scope incluye archivos que renderizan UI, leer [ui-review.md](ui-review.md) completamente y
+aplicarlo a esos archivos. Si no incluye ninguno, marcar `NOT_APPLICABLE` con evidencia.
+
 ## Gate de tamaño
 
 Medir con `wc -l` todos los archivos humanos de producto creados o modificados. No contar tests:
@@ -128,6 +133,7 @@ Guardar un recibo Markdown bajo
 | Repositories | PASS / FIXED / NOT_APPLICABLE | Paths y símbolos | Resumen |
 | Helpers/reuse | PASS / FIXED / NOT_APPLICABLE | Búsquedas y paths | Resumen |
 | Diseño/clean code | PASS / FIXED | Findings inspeccionados | Resumen |
+| UI | PASS / FIXED / NOT_APPLICABLE | Archivos UI revisados y observaciones | Resumen |
 | Tamaño | PASS / FIXED | Conteos baseline/final | Resumen |
 
 Incluir además:
