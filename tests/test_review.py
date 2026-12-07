@@ -11,6 +11,7 @@ from issue_delivery_orchestrator.review import (
     _is_relevant_bot,
     acknowledge_processed_blocker,
     assert_review_converged,
+    express_merge,
     publish_skip_summary,
 )
 
@@ -552,3 +553,135 @@ class ReviewFilterTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ExpressMergeTests(unittest.TestCase):
+    SHA = "a" * 40
+
+    def _state(self, raw: str, lane: str = "express") -> dict:
+        spec = Path(raw) / "spec.md"
+        spec.write_text(f"Spec ID: SPEC-LOG-1\nLane: {lane}\n\n# Title\n")
+        return {
+            "worktree": raw,
+            "runId": "run-1",
+            "status": "completed_preserved",
+            "pr": {"url": "https://github.com/example/repo/pull/10"},
+            "artifacts": {"spec": "spec.md"},
+            "phases": [{"phase": "review-convergence", "status": "completed"}],
+        }
+
+    def _pr(self, **changes) -> dict:
+        pr = {
+            "number": 10,
+            "url": "https://github.com/example/repo/pull/10",
+            "state": "OPEN",
+            "isDraft": False,
+            "baseRefName": "test",
+            "headRefOid": self.SHA,
+            "mergeable": "MERGEABLE",
+            "latestReviews": [],
+            "statusCheckRollup": [
+                {"name": "build", "status": "COMPLETED", "conclusion": "SUCCESS"},
+                {"context": "ci/legacy", "state": "SUCCESS"},
+            ],
+        }
+        pr.update(changes)
+        return pr
+
+    def _run(self, state: dict, pr: dict, gate: Mock | None = None):
+        client = Mock()
+        client.pr_target = "test"
+        client.merge_readiness.return_value = pr
+        with (
+            patch("issue_delivery_orchestrator.review.GitHubClient", return_value=client),
+            patch("issue_delivery_orchestrator.review.head_sha", return_value=self.SHA),
+            patch(
+                "issue_delivery_orchestrator.review.assert_review_converged",
+                gate or Mock(return_value={"passed": True}),
+            ),
+        ):
+            result = express_merge(state)
+        return client, result
+
+    def test_squash_merges_with_every_gate_green_and_records_receipt(self):
+        with tempfile.TemporaryDirectory() as raw:
+            state = self._state(raw)
+            client, receipt = self._run(state, self._pr())
+            client.squash_merge.assert_called_once_with(10, self.SHA)
+            self.assertEqual(receipt["method"], "squash")
+            self.assertEqual(state["expressMerge"]["headSha"], self.SHA)
+
+    def test_blocks_when_lane_is_not_express(self):
+        with tempfile.TemporaryDirectory() as raw:
+            state = self._state(raw, lane="small")
+            with self.assertRaisesRegex(RunBlocked, "Lane: express"):
+                self._run(state, self._pr())
+
+    def test_blocks_before_review_convergence_checkpoint(self):
+        with tempfile.TemporaryDirectory() as raw:
+            state = self._state(raw)
+            state["phases"] = []
+            with self.assertRaisesRegex(RunBlocked, "review-convergence"):
+                self._run(state, self._pr())
+
+    def test_blocks_on_pending_user_decision(self):
+        with tempfile.TemporaryDirectory() as raw:
+            state = self._state(raw)
+            state["status"] = "needs_user_decision"
+            with self.assertRaisesRegex(RunBlocked, "NEEDS_USER_DECISION"):
+                self._run(state, self._pr())
+
+    def test_blocks_when_live_review_gate_is_dirty(self):
+        with tempfile.TemporaryDirectory() as raw:
+            state = self._state(raw)
+            gate = Mock(side_effect=RunBlocked("Final review gate found unresolved"))
+            client = Mock()
+            with (
+                patch("issue_delivery_orchestrator.review.GitHubClient", return_value=client),
+                patch("issue_delivery_orchestrator.review.assert_review_converged", gate),
+            ):
+                with self.assertRaisesRegex(RunBlocked, "unresolved"):
+                    express_merge(state)
+            client.squash_merge.assert_not_called()
+
+    def test_blocks_without_merging_on_each_failed_pr_condition(self):
+        cases = {
+            "concluded FAILURE": {"statusCheckRollup": [
+                {"name": "build", "status": "COMPLETED", "conclusion": "FAILURE"}]},
+            "is IN_PROGRESS": {"statusCheckRollup": [
+                {"name": "build", "status": "IN_PROGRESS", "conclusion": ""}]},
+            "no checks": {"statusCheckRollup": []},
+            "differs from the verified HEAD": {"headRefOid": "b" * 40},
+            "requested changes": {"latestReviews": [
+                {"author": {"login": "maria"}, "state": "CHANGES_REQUESTED"}]},
+            "draft": {"isDraft": True},
+            "not test": {"baseRefName": "main"},
+            "mergeable=CONFLICTING": {"mergeable": "CONFLICTING"},
+            "not OPEN": {"state": "MERGED"},
+        }
+        for message, change in cases.items():
+            with self.subTest(message), tempfile.TemporaryDirectory() as raw:
+                state = self._state(raw)
+                client = Mock()
+                client.pr_target = "test"
+                client.merge_readiness.return_value = self._pr(**change)
+                with (
+                    patch("issue_delivery_orchestrator.review.GitHubClient", return_value=client),
+                    patch("issue_delivery_orchestrator.review.head_sha", return_value=self.SHA),
+                    patch(
+                        "issue_delivery_orchestrator.review.assert_review_converged",
+                        Mock(return_value={"passed": True}),
+                    ),
+                ):
+                    with self.assertRaisesRegex(RunBlocked, message):
+                        express_merge(state)
+                client.squash_merge.assert_not_called()
+                self.assertNotIn("expressMerge", state)
+
+    def test_bot_change_requests_do_not_block(self):
+        with tempfile.TemporaryDirectory() as raw:
+            state = self._state(raw)
+            pr = self._pr(latestReviews=[
+                {"author": {"login": "coderabbitai[bot]"}, "state": "CHANGES_REQUESTED"}])
+            client, _ = self._run(state, pr)
+            client.squash_merge.assert_called_once()

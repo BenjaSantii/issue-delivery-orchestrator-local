@@ -7,10 +7,12 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from .authorship import classify, is_automated
+from .authorship import classify, comment_login, is_automated
 from .config import settings
 from .errors import RunBlocked
 from .github import GitHubClient
+from .pr_quality import head_sha
+from .spec_lint import approved_lane
 from .state import run_root, save_state
 from .util import atomic_write_json, run
 
@@ -526,3 +528,76 @@ def _bot_fingerprint(snapshot: dict[str, Any]) -> str:
         for item in snapshot.get(key, [])
     ]
     return hashlib.sha256(json.dumps(compact, sort_keys=True).encode()).hexdigest()
+
+
+_GREEN_CONCLUSIONS = {"SUCCESS", "NEUTRAL", "SKIPPED"}
+
+
+def express_merge(state: dict[str, Any]) -> dict[str, Any]:
+    if state.get("expressMerge"):
+        return state["expressMerge"]
+    if approved_lane(state) != "express":
+        raise RunBlocked("express-merge only runs for a spec approved with Lane: express")
+    if not any(
+        item.get("phase") == "review-convergence" and item.get("status") == "completed"
+        for item in state.get("phases", [])
+    ):
+        raise RunBlocked("express-merge requires the review-convergence checkpoint first")
+    if state.get("status") in {"blocked", "needs_user_decision"}:
+        raise RunBlocked(
+            f"express-merge refuses a run in status {state.get('status')}; "
+            "resolve the pending STOP or NEEDS_USER_DECISION first"
+        )
+    assert_review_converged(state)
+
+    worktree = Path(state["worktree"])
+    github = GitHubClient(worktree)
+    pr = github.merge_readiness(state["pr"]["url"])
+    sha = head_sha(worktree)
+    problems = _merge_problems(pr, sha, github.pr_target)
+    if problems:
+        raise RunBlocked("express-merge did not merge: " + "; ".join(problems))
+
+    github.squash_merge(int(pr["number"]), sha)
+    receipt = {
+        "mergedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "pr": pr["url"],
+        "method": "squash",
+        "headSha": sha,
+        "base": pr["baseRefName"],
+    }
+    state["expressMerge"] = receipt
+    save_state(state)
+    return receipt
+
+
+def _merge_problems(pr: dict[str, Any], sha: str, target: str) -> list[str]:
+    problems = []
+    if pr.get("state") != "OPEN":
+        problems.append(f"PR state is {pr.get('state')}, not OPEN")
+    if pr.get("isDraft"):
+        problems.append("PR is a draft")
+    if pr.get("baseRefName") != target:
+        problems.append(f"PR targets {pr.get('baseRefName')}, not {target}")
+    if pr.get("headRefOid") != sha:
+        problems.append(
+            f"PR head {str(pr.get('headRefOid'))[:12]} differs from the verified HEAD {sha[:12]}"
+        )
+    if pr.get("mergeable") != "MERGEABLE":
+        problems.append(f"GitHub reports mergeable={pr.get('mergeable')}")
+    checks = pr.get("statusCheckRollup") or []
+    if not checks:
+        problems.append("the PR reports no checks")
+    for check in checks:
+        name = check.get("name") or check.get("context") or "unnamed check"
+        if "conclusion" in check or "status" in check:
+            if check.get("status") != "COMPLETED":
+                problems.append(f"check {name} is {check.get('status')}")
+            elif check.get("conclusion") not in _GREEN_CONCLUSIONS:
+                problems.append(f"check {name} concluded {check.get('conclusion')}")
+        elif check.get("state") != "SUCCESS":
+            problems.append(f"status {name} is {check.get('state')}")
+    for review in pr.get("latestReviews") or []:
+        if review.get("state") == "CHANGES_REQUESTED" and not is_automated(review):
+            problems.append(f"{comment_login(review) or 'a reviewer'} requested changes")
+    return problems

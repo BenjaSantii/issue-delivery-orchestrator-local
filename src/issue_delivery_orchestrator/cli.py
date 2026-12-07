@@ -71,6 +71,7 @@ from .linear import (
 from .review import (
     acknowledge_processed_blocker,
     assert_review_converged,
+    express_merge,
     publish_skip_summary,
     wait_for_quiet_review,
 )
@@ -453,6 +454,10 @@ def parser() -> argparse.ArgumentParser:
     skip_summary.add_argument("--input", type=Path, required=True)
 
     actions.add_parser("review-gate")
+    actions.add_parser(
+        "express-merge",
+        help="Squash-merge an express PR once every gate passes",
+    )
 
     actions.add_parser(
         "project-checks",
@@ -701,6 +706,8 @@ def dispatch(args: argparse.Namespace) -> dict[str, Any]:
         )
     if args.action == "review-gate":
         return assert_review_converged(state)
+    if args.action == "express-merge":
+        return express_merge(state)
     if args.action == "cleanup":
         return final_cleanup(state, force=args.force)
     raise OrchestrationError(f"Unknown action: {args.action}")

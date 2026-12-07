@@ -13,6 +13,7 @@ la PR.
 | Revisión manual | Conversación de QA nueva (`qa-session`, `qa-wait`) | El chat principal ejecuta el QA Script |
 | Hallazgo obvio de QA | Se pregunta o se repara | Se repara sin preguntar y se informa |
 | Paridad CI, PR, convergencia, evidencia, Linear | Igual | Igual |
+| Merge | Lo hace el usuario | `express-merge` si todo pasó |
 
 ## Elegibilidad
 
@@ -85,7 +86,24 @@ muestra como `lane`.
    repetir QA salvo que el usuario autorice una ronda; en express esa ronda también la ejecuta el
    chat principal.
 
+7. **Merge.** Con el checkpoint `review-convergence` completo, ejecutar:
+
+   ```bash
+   python3 <plugin-root>/scripts/issue-delivery <issue> express-merge
+   ```
+
+   El motor hace squash and merge sólo si se cumple todo: spec aprobado con `Lane: express`,
+   `review-convergence` completo y `review-gate` limpio en vivo, el run sin `STOP` ni
+   `NEEDS_USER_DECISION`, todos los checks de la PR en verde (`completed_with_base_failures` no
+   basta), la PR abierta, no draft, hacia la rama target, mergeable y con el HEAD verificado, y
+   sin "Changes requested" de una persona. Usa `--match-head-commit`, nunca `--admin` ni
+   `--auto`, y no borra la rama. Registra el recibo en el run como `expressMerge`.
+   Si bloquea, informar la razón al usuario y dejar la PR abierta. No forzar el merge, no
+   repararlo por otra vía y no reintentar en bucle.
+
 ## Mensaje final
 
 Incluir la sección "Decisiones tomadas sin tu aprobación" de
 [decision-policy.md](decision-policy.md), con los hallazgos de QA reparados sin preguntar.
+Indicar el resultado de `express-merge`: el SHA mergeado o la razón por la que la PR quedó
+abierta.

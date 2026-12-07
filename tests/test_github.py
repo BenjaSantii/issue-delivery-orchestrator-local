@@ -10,6 +10,18 @@ from issue_delivery_orchestrator.github import GitHubClient
 
 
 class GitHubEvidenceTests(unittest.TestCase):
+    def test_squash_merge_pins_head_and_never_bypasses_protections(self):
+        client = GitHubClient(Path("/tmp"), expected_login="example-user")
+        with patch("issue_delivery_orchestrator.github.run") as run:
+            client.squash_merge(10, "a" * 40)
+        command = run.call_args.args[0]
+        self.assertEqual(
+            command,
+            ["gh", "pr", "merge", "10", "--squash", "--match-head-commit", "a" * 40],
+        )
+        self.assertNotIn("--admin", command)
+        self.assertNotIn("--delete-branch", command)
+
     def test_detects_current_user_reaction(self):
         client = GitHubClient(Path("/tmp"), expected_login="example-user")
         reactions = [

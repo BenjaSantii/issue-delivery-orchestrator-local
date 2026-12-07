@@ -218,7 +218,8 @@ Si el usuario pide express al lanzar ("express", "hazla express"), o la issue cu
 elegibilidad y el usuario acepta la propuesta, leer
 [express-lane.md](references/express-lane.md) completo y seguirlo: Grill sin entrevista con una
 sola aprobación de spec y ticket, sin Refactor, QA ejecutado por este chat con
-`"qaMode": "main-session"` y reparación sin preguntar de hallazgos obvios. Si el código muestra que
+`"qaMode": "main-session"`, reparación sin preguntar de hallazgos obvios y, al final, squash and
+merge con `express-merge` cuando todos los gates pasan. Si el código muestra que
 la issue no cumple, volver al flujo normal y decirlo. El resto de esta skill aplica igual.
 
 ## 1. Grill

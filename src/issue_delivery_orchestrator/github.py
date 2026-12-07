@@ -121,6 +121,35 @@ class GitHubClient:
             cwd=self.cwd,
         )
 
+    def merge_readiness(self, reference: str) -> dict[str, Any]:
+        result = run(
+            [
+                "gh",
+                "pr",
+                "view",
+                reference,
+                "--json",
+                "number,url,state,isDraft,baseRefName,headRefOid,mergeable,"
+                "latestReviews,statusCheckRollup",
+            ],
+            cwd=self.cwd,
+        )
+        return json.loads(result.stdout)
+
+    def squash_merge(self, pr_number: int, head_sha: str) -> None:
+        run(
+            [
+                "gh",
+                "pr",
+                "merge",
+                str(pr_number),
+                "--squash",
+                "--match-head-commit",
+                head_sha,
+            ],
+            cwd=self.cwd,
+        )
+
     def upsert_comment(self, pr_number: int, marker: str, body: str) -> str:
         result = run(
             [
