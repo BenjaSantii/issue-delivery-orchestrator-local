@@ -607,5 +607,19 @@ class PublishRunTests(unittest.TestCase):
         self.assertEqual(result["validation"], "head-sha")
 
 
+class ManualRevisionManifestTests(unittest.TestCase):
+    def test_ui_manifest_is_required_only_when_the_qa_script_has_ui_cases(self):
+        from issue_delivery_orchestrator import cli
+
+        scenarios = {
+            "no QA Script": (None, True),
+            "API cases only": ([{"Surface": "API"}, {"Surface": "command"}], False),
+            "one UI case": ([{"Surface": "API"}, {"Surface": "UI"}], True),
+        }
+        for name, (cases, required) in scenarios.items():
+            with self.subTest(name), patch.object(cli, "approved_qa_cases", return_value=cases):
+                self.assertEqual(cli._qa_has_ui_cases({}), required)
+
+
 if __name__ == "__main__":
     unittest.main()

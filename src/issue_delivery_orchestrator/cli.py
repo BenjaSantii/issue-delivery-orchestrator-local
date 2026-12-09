@@ -551,14 +551,15 @@ def dispatch(args: argparse.Namespace) -> dict[str, Any]:
                                    (worktree / artifacts["tickets"]).read_text())
         if args.phase == "manual-revision":
             manifest = artifacts.get("ui-manifest")
-            if not manifest:
+            if manifest:
+                prepare_evidence(
+                    state,
+                    Path(state["worktree"]) / manifest,
+                )
+            elif _qa_has_ui_cases(state):
                 raise RunBlocked(
                     "Manual revision requires the ui-manifest artifact"
                 )
-            prepare_evidence(
-                state,
-                Path(state["worktree"]) / manifest,
-            )
             _require_published_qa(state, artifacts.get("qa-results"))
         if args.phase in {"pr-creation", "review-convergence"}:
             assert_validation_current(state)
@@ -1454,6 +1455,12 @@ def publish_run(state: dict[str, Any], runtime_id: str | None) -> dict[str, Any]
         github.verify_identity()
         result["validation"] = publish_validation(state, validation, github)["sha"]
     return result
+
+
+def _qa_has_ui_cases(state: dict[str, Any]) -> bool:
+    # Without an approved QA Script nothing says the change is UI-free, so the manifest stays required.
+    cases = approved_qa_cases(state)
+    return cases is None or any(case["Surface"] == "UI" for case in cases)
 
 
 def _require_published_qa(state: dict[str, Any], results_artifact: str | None) -> None:
