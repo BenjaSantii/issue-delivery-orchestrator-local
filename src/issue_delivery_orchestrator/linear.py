@@ -414,7 +414,7 @@ def extract_marker_block(
 def normalize_linear_markdown(markdown: str) -> str:
     normalized_lines: list[str] = []
     for raw_line in markdown.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
-        line = raw_line.rstrip()
+        line = raw_line.rstrip().replace("\\~", "~")
         bullet = re.match(r"^(\s*)[*-]\s+(.*)$", line)
         if bullet:
             line = f"{bullet.group(1)}- {bullet.group(2)}"
@@ -432,6 +432,11 @@ def linear_markdown_equivalent(expected: str, actual: str) -> bool:
 def _normalize_linear_list_spacing(lines: list[str]) -> list[str]:
     normalized: list[str] = []
     for index, line in enumerate(lines):
+        if not line and (
+            (normalized and _is_markdown_heading(normalized[-1]))
+            or (index + 1 < len(lines) and _is_markdown_heading(lines[index + 1]))
+        ):
+            continue
         if (
             not line
             and normalized
@@ -442,6 +447,10 @@ def _normalize_linear_list_spacing(lines: list[str]) -> list[str]:
             continue
         normalized.append(line)
     return normalized
+
+
+def _is_markdown_heading(line: str) -> bool:
+    return re.match(r"^#{1,6}\s", line) is not None
 
 
 def _markdown_table_separator_column_count(line: str) -> int | None:

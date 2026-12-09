@@ -256,6 +256,12 @@ class LinearHelpersTests(unittest.TestCase):
 
         self.assertTrue(linear_markdown_equivalent(local, remote))
 
+    def test_normalizes_linear_blank_line_after_heading_and_escaped_tilde(self):
+        local = "## Scope\n- About ~120 columns\n### Notes\nText"
+        remote = "## Scope\n\n* About \\~120 columns\n\n### Notes\n\nText"
+
+        self.assertTrue(linear_markdown_equivalent(local, remote))
+
     def test_list_spacing_normalization_preserves_unrelated_blank_lines(self):
         expected = "Paragraph\n- Item"
         changed = "Paragraph\n\n- Item"
