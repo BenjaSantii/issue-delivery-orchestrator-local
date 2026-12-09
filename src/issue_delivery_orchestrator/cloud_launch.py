@@ -382,6 +382,27 @@ def create_workspace(cli: str, launch: dict[str, Any]) -> dict[str, Any]:
     return _json_output(result.stdout)
 
 
+def launch_section_name(express: bool) -> str:
+    key = ("ISSUE_DELIVERY_CONDUCTOR_EXPRESS_SECTION" if express
+           else "ISSUE_DELIVERY_CONDUCTOR_SECTION")
+    return os.environ.get(key, "").strip()
+
+
+def move_to_section(cli: str, workspace_id: str, section_name: str) -> str | None:
+    # A missing section only changes the sidebar, so it warns instead of stopping a launch
+    # whose workspace already exists.
+    try:
+        listing = _json_output(run([cli, "section", "list", "--limit", "100", "--json"]).stdout)
+        matches = [section["id"] for section in listing.get("data") or []
+                   if section.get("name") == section_name]
+        if not matches:
+            return f"Conductor section {section_name!r} not found; the workspace has no section"
+        run([cli, "workspace", "move", workspace_id, "--section", matches[0]])
+    except OrchestrationError as error:
+        return f"Could not move the workspace to section {section_name!r}: {error}"
+    return None
+
+
 DELIVERY_SESSION_NAME = "Generador"
 
 

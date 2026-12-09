@@ -18,6 +18,10 @@ el run completo (Implement → PR) en una VM de Conductor con el reviewer `playw
   `software-skills` que instala este plugin en la VM.
 - `LINEAR_API_KEY` configurada en las variables de entorno del proyecto en Conductor. El
   lanzador nunca la envía ni la lee.
+- Opcional: `ISSUE_DELIVERY_CONDUCTOR_SECTION` y `ISSUE_DELIVERY_CONDUCTOR_EXPRESS_SECTION` con
+  los nombres de las secciones de Conductor. Con `--confirm`, el lanzador mueve el workspace a la
+  sección express si el lanzamiento es express (`--express` o `Lane: express`) y a la otra en los
+  demás casos, apenas lo crea. Si la sección no existe, avisa y el lanzamiento sigue.
 
 ## Flujo
 

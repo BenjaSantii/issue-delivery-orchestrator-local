@@ -28,6 +28,8 @@ from .cloud_launch import (
     delivery_readiness,
     drop_merged_blockers,
     first_session_id,
+    launch_section_name,
+    move_to_section,
     stack_parent_for,
     wait_for_bootstrap,
     workspace_id_from,
@@ -991,6 +993,7 @@ def cloud_launch(args: argparse.Namespace) -> dict[str, Any]:
         "message": launch["message"],
         "workspaceBase": launch["workspaceBase"],
         "workspaceBaseBehindPrTarget": launch["behindTarget"],
+        "section": launch_section_name(args.express or readiness.get("lane") == "express"),
         "created": False,
     }
     if not args.confirm:
@@ -1004,6 +1007,10 @@ def cloud_launch(args: argparse.Namespace) -> dict[str, Any]:
     else:
         created = create_workspace(cli, launch)
         workspace_id = workspace_id_from(created)
+    section_warning = (move_to_section(cli, workspace_id, plan["section"])
+                       if plan["section"] else None)
+    if section_warning:
+        print(f"WARNING: {section_warning}", file=sys.stderr)
     bootstrap_session = first_session_id(cli, workspace_id, created)
     outcome = wait_for_bootstrap(
         cli,
@@ -1031,6 +1038,7 @@ def cloud_launch(args: argparse.Namespace) -> dict[str, Any]:
         "workspaceId": workspace_id,
         "bootstrapSessionId": bootstrap_session,
         "deliverySession": delivery,
+        "sectionWarning": section_warning,
     }
 
 

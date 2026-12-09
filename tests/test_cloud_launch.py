@@ -15,6 +15,8 @@ from issue_delivery_orchestrator.cloud_launch import (
     create_delivery_session,
     delivery_readiness,
     launch_message,
+    launch_section_name,
+    move_to_section,
     stack_parent_for,
     wait_for_bootstrap,
     workspace_id_from,
@@ -480,6 +482,35 @@ class ConductorOutputTests(unittest.TestCase):
                 self.assertEqual(session["id"], "s-2")
                 self.assertTrue(session["reused"])
                 runner.assert_not_called()
+
+    def test_express_and_normal_launches_read_their_own_section(self):
+        environment = {
+            "ISSUE_DELIVERY_CONDUCTOR_SECTION": "En Proceso",
+            "ISSUE_DELIVERY_CONDUCTOR_EXPRESS_SECTION": "express",
+        }
+        with patch.dict(os.environ, environment):
+            self.assertEqual(launch_section_name(False), "En Proceso")
+            self.assertEqual(launch_section_name(True), "express")
+
+    def test_workspace_moves_to_the_section_with_that_name(self):
+        listing = '{"data": [{"id": "sec-1", "name": "Videos"}, {"id": "sec-2", "name": "express"}]}'
+        with patch("issue_delivery_orchestrator.cloud_launch.run") as runner:
+            runner.return_value.stdout = listing
+            warning = move_to_section("conductor", "ws-1", "express")
+
+        self.assertIsNone(warning)
+        self.assertEqual(
+            runner.call_args.args[0],
+            ["conductor", "workspace", "move", "ws-1", "--section", "sec-2"],
+        )
+
+    def test_missing_section_warns_without_moving(self):
+        with patch("issue_delivery_orchestrator.cloud_launch.run") as runner:
+            runner.return_value.stdout = '{"data": [{"id": "sec-1", "name": "Videos"}]}'
+            warning = move_to_section("conductor", "ws-1", "express")
+
+        self.assertIn("not found", warning)
+        self.assertEqual(runner.call_count, 1)
 
     def test_delivery_session_sends_message_on_stdin(self):
         with patch(

@@ -466,6 +466,10 @@ session, because plugins only load when an agent process starts. After a timeout
 `LINEAR_EXPECTED_EMAIL`, and `GITHUB_EXPECTED_LOGIN` are passed; configure `LINEAR_API_KEY` as a
 Conductor project environment variable, because the VM has no macOS Keychain.
 `ISSUE_DELIVERY_TOOLBOX_PROFILE` can replace `--toolbox-profile`.
+Set `ISSUE_DELIVERY_CONDUCTOR_SECTION` and `ISSUE_DELIVERY_CONDUCTOR_EXPRESS_SECTION` to the
+names of your Conductor sidebar sections and the launcher moves each new workspace there right
+after creating it: express launches (`--express` or `Lane: express`) to the second, the rest to the
+first. A missing section prints a warning and the launch continues.
 
 Inside the workspace the agent prepares the VM following
 `skills/issue-delivery-orchestrator/references/conductor-cloud.md` and starts the run with
