@@ -269,3 +269,75 @@ class MetricsTests(unittest.TestCase):
         self.assertEqual(result["metric"]["kind"], "phase")
         self.assertEqual(result["metric"]["startCommit"], started["startCommit"])
         self.assertIn("phaseMeasurement", self.state)
+
+
+def claude_row(message_id, at, usage, content=None, model="claude-opus-5-5"):
+    return {"type": "assistant", "timestamp": at, "message": {
+        "id": message_id, "model": model, "content": content or [], "usage": usage}}
+
+
+class ClaudeTranscriptTests(unittest.TestCase):
+    git, commit, start, finish = MetricsTests.git, MetricsTests.commit, MetricsTests.start, MetricsTests.finish
+
+    def setUp(self):
+        MetricsTests.setUp(self)
+        self.claude = self.work.parent / f"{self.work.name}-claude"
+        self.paseo = self.work.parent / f"{self.work.name}-paseo"
+        self.addCleanup(lambda: [subprocess.run(["rm", "-rf", str(p)]) for p in (self.claude, self.paseo)])
+        env = {"CLAUDE_CONFIG_DIR": str(self.claude), "PASEO_HOME": str(self.paseo),
+               "CLAUDE_CODE_SESSION_ID": "main-session", "HOME": str(self.work)}
+        patcher = patch.dict("os.environ", env)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        project = self.claude / "projects" / "-worktree"
+        workers = project / "main-session" / "subagents"
+        workers.mkdir(parents=True)
+        package = ".local-runtime/run/agents/implement-TICKET-001-1.md"
+        self.state["implementWorkers"] = {"TICKET-001": [{"package": package}]}
+        spawn = lambda tool_use, path: [{"type": "tool_use", "id": tool_use, "name": "Agent",
+                                         "input": {"prompt": f"Lee /abs/{path} completo"}}]
+        usage = {"input_tokens": 2, "cache_read_input_tokens": 50, "cache_creation_input_tokens": 8,
+                 "output_tokens": 30, "output_tokens_details": {"thinking_tokens": 4}}
+        main = [{"type": "api-request-route", "provider": "anthropic", "credential": "login"},
+                {"type": "api-request", "params": {"output_config": {"effort": "medium"}}},
+                claude_row("msg-main", "2026-10-20T09:59:59Z", usage, spawn("tool-1", package)),
+                claude_row("msg-main", "2026-10-20T09:59:59Z", usage),
+                claude_row("msg-late", "2026-10-20T10:00:20Z", usage,
+                           spawn("tool-2", package.replace("-1.md", "-2.md"))),
+                claude_row("msg-none", "2026-10-20T10:00:21Z", usage, model="<synthetic>")]
+        (project / "main-session.jsonl").write_text("\n".join(map(json.dumps, main)) + "\n{half")
+        for tool_use, message, at in (("tool-1", "msg-worker", "2026-10-20T10:00:05Z"),
+                                      ("tool-2", "msg-later", "2026-10-20T10:00:25Z")):
+            name = f"agent-{tool_use}"
+            (workers / f"{name}.meta.json").write_text(json.dumps({"toolUseId": tool_use}))
+            rows = [{"type": "api-request", "params": {"output_config": {"effort": "high"}}},
+                    claude_row(message, at, {**usage, "output_tokens": 100})]
+            (workers / f"{name}.jsonl").write_text("\n".join(map(json.dumps, rows)))
+
+    def test_session_counts_each_response_once_with_its_workers_and_real_effort(self):
+        from issue_delivery_orchestrator import claude_transcripts
+        usage = claude_transcripts.session_usage("main-session")
+        self.assertEqual(len(usage["requests"]), 4)
+        self.assertEqual(token_totals(usage["requests"])["outputTokens"], 260)
+        self.assertEqual({r["effort"] for r in usage["requests"].values()}, {"medium", "high"})
+        self.assertEqual(usage["route"], {"provider": "anthropic", "credential": "login"})
+        record = self.paseo / "agents" / "-worktree" / "paseo-agent.json"
+        record.parent.mkdir(parents=True)
+        record.write_text(json.dumps({"persistence": {"sessionId": "main-session"}}))
+        self.assertEqual(claude_transcripts.session_usage("paseo-agent")["requests"], usage["requests"])
+        self.assertIsNone(claude_transcripts.session_usage("unknown"))
+
+    def test_finish_imports_only_the_workers_of_this_attempt_and_the_total_stays_unique(self):
+        from issue_delivery_orchestrator import claude_transcripts, observability_cli
+        self.start()
+        self.finish()
+        self.assertEqual(observability_cli.attach_workers(self.state, "TICKET-001", 1),
+                         {"imported": True, "requests": 1})
+        metrics.record_session(self.state, "Generador", claude_transcripts.session_usage("main-session"))
+        report = metrics.report(self.state)
+        self.assertIn("| TICKET-001 / 1 | ticket | Claude | claude-opus-5-5 / high |", report)
+        self.assertIn("60 / 100 / 50 (dedicated)", report)
+        self.assertIn("Total de solicitudes únicas observadas: 500 tokens", report)
+        self.start("TICKET-002")
+        self.finish("TICKET-002")
+        self.assertFalse(observability_cli.attach_workers(self.state, "TICKET-002", 1)["imported"])

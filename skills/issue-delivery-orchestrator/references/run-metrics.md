@@ -50,7 +50,18 @@ Cada checkpoint registra automáticamente una unidad `phase-<fase>`, con tiempo 
 sus commits. Puede recibir las observaciones con `checkpoint --metrics-receipt <ruta>`.
 Los fallos y ciclos se anotan al ocurrir y se resumen en ese recibo al cerrar la fase.
 
-Conductor publica tokens al cerrar turnos. Cuando la sesión haya respondido, importar:
+Los tokens salen de los transcripts que Claude Code escribe en la misma máquina
+(`<CLAUDE_CONFIG_DIR o ~/.claude>/projects/*/<sesión>.jsonl`, con un archivo por sub-agente).
+Funciona igual en Paseo y en la VM de Conductor, cuenta cada solicitud una vez por su ID de
+mensaje y registra el modelo y el esfuerzo que se enviaron de verdad, no los que se declararon en
+metrics-start.
+
+`metrics-finish` de un ticket importa solo, como `dedicated`, los workers que este chat lanzó con
+un paquete de ese ticket (o de un finding con el mismo nombre que la unidad) dentro del intervalo
+del intento. No hace falta otro comando; su salida dice en `workerUsage` si lo logró. Para
+reintentar a mano: `metrics-usage --unit TICKET-001 --attempt 1`.
+
+Para importar otra sesión en una unidad:
 
 ```bash
 python3 <plugin-root>/scripts/issue-delivery <issue> metrics-usage \
@@ -62,36 +73,32 @@ iniciada después de metrics-start y terminada antes de metrics-finish. Si compa
 trabajo con varios tickets/fases, usar `shared`: el consumo queda identificado como compartido,
 sin repartirlo artificialmente. No crear sesiones extra sólo para conseguir esta atribución.
 Repetir imports no suma de nuevo los mismos reportes; el total del run deduplica solicitudes.
-Importar cada sesión hija de implementación/test que participó en la unidad; añadir una sesión
-no reemplaza las anteriores. Si falta uso de alguna, el resumen observado queda marcado parcial.
 Nunca sumar contadores acumulativos, caché o razonamiento encima de entrada+salida.
 
-En Conductor el chat `Generador` hace el run en un solo turno, y Claude reporta el uso al cerrar
-el turno, así que el controlador no puede importar su propio consumo mientras trabaja. Cada vez
-que su turno vaya a terminar (resumen final, pausa o bloqueo), lanzar antes y en segundo plano:
+Antes de cada resumen final, pausa o bloqueo, importar el chat propio con sus sub-agentes:
 
 ```bash
-mkdir -p <run>/logs && nohup python3 <plugin-root>/scripts/issue-delivery <issue> metrics-session \
-  --session <id-del-chat> --label Generador --wait-idle-minutes 360 \
-  > <run>/logs/metrics-session.log 2>&1 &
+python3 <plugin-root>/scripts/issue-delivery <issue> metrics-session --label Generador
 ```
 
-Espera a que el chat quede inactivo, importa todos sus turnos cerrados en una fila propia
-`session-Generador` y actualiza el comentario. Al terminar el chat de QA, importar el suyo sin
-esperar: `metrics-session --session <id-qa> --label QA`. Reimportar una sesión no duplica tokens.
-Con Claude, los turnos cerrados se cuentan aunque haya uno abierto; la fila queda parcial.
+Queda en una fila propia `session-Generador`; sólo faltan las solicitudes del turno en curso
+posteriores al comando. Al terminar el chat de QA: `metrics-session --session <id-qa> --label QA`.
+En Paseo `<id-qa>` puede ser el ID del agente; el motor lo traduce a la sesión de Claude.
+Reimportar una sesión no duplica tokens.
 
-Se puede importar un export completo del CLI con `--transcript <archivo-en-el-run>`; conservar
-exports bajo `logs/` o `metrics/receipts/`, no junto a los registros internos `metrics/*.json`.
-El colector soporta dos proveedores, ambos confirmados en vivo. Codex usa
-`conductor_sdk_metadata.codexUsage` v1. Claude usa el evento `result` de cada turno: su
-`modelUsage` acumula por proceso y por modelo, así que se registra la diferencia contra el turno
-anterior y se reinicia cuando el proceso cambia. El esfuerzo de Claude sale de `thinkingLevel`.
-Cada solicitud guarda proveedor y modelo; el comentario los muestra por unidad y separa el total.
-Un turno abierto, un formato no soportado, una transcripción truncada o un host sin datos reales
-se muestran como N/D. No estimar tokens ni deducir dinero facturado de una suscripción.
-El controlador debe volver a importar el uso pendiente al terminar el turno y antes del resumen
-final; el propio consumo de ese último informe puede quedar pendiente para una lectura externa.
+Conductor sirve a Claude por un proxy propio (`served_by_anthropic: false` en el init). El proxy
+no cambia los tokens que devuelve la API, pero su stream trae los tokens de salida de cada
+mensaje a medias y su `modelUsage` mezcla el chat con todos sus sub-agentes; por eso el
+transcript local manda. Si no existe, se usa el de Conductor como antes: el evento `result` de
+cada turno, con la diferencia de `modelUsage` contra el turno anterior. En Conductor,
+`metrics-session` además lee del CLI los límites de turno que miden las esperas. Cada import
+guarda `route` (proveedor y credencial del transcript) para separar los dos hosts al comparar.
+
+Se puede importar un export completo del CLI de Conductor con `--transcript <archivo-en-el-run>`;
+conservar exports bajo `logs/` o `metrics/receipts/`, no junto a los registros internos
+`metrics/*.json`. Un formato no soportado, una transcripción truncada o un host sin datos reales
+se muestran como N/D. No estimar tokens ni deducir dinero facturado de una suscripción: el
+`costUSD` de Claude Code es precio de lista calculado en local.
 
 ## Esperas automáticas
 

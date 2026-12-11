@@ -250,10 +250,10 @@ la issue no cumple, volver al flujo normal y decirlo. El resto de esta skill apl
 
 En runs con `observabilityVersion: 1`, leer [run-metrics.md](references/run-metrics.md).
 El controlador registra metrics-start antes de cada ticket y metrics-finish tras su intento,
-actualizando el comentario de Linear. Usar otro intento para reparaciones y no inventar tokens
-si aún no terminó el turno del host. Los checkpoints registran las fases automáticamente.
-En Conductor, cada vez que este turno vaya a terminar (resumen final, pausa o bloqueo), lanzar
-antes en segundo plano `metrics-session` sobre el propio chat, como indica run-metrics.md.
+actualizando el comentario de Linear; metrics-finish importa solo los tokens de los workers del
+ticket. Usar otro intento para reparaciones. Los checkpoints registran las fases automáticamente.
+Antes de cada resumen final, pausa o bloqueo, ejecutar `metrics-session --label Generador`, como
+indica run-metrics.md.
 
 Procesar tickets en su orden aprobado. Cada ticket lo implementa un worker nuevo, sin el historial
 de este chat; el principal conserva preguntas, aprobaciones, metrics, `size-check` y checkpoints.

@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 import argparse
+import os
 import time
 from pathlib import Path
 from typing import Any, Callable
 
-from . import fresh_qa, metrics, waits
+from . import claude_transcripts, fresh_qa, metrics, waits
 from .cloud_launch import _json_output, _session_transcript, conductor_cli
 from .errors import OrchestrationError, RunBlocked
 from .linear import upsert_marker_block
@@ -34,12 +35,14 @@ def configure(actions: Any) -> None:
             action.add_argument("--status", choices=metrics.STATUSES, required=True)
             action.add_argument("--receipt", type=Path)
         else:
-            action.add_argument("--session", required=True)
+            action.add_argument("--session", help="Import this chat; omitted, import the workers "
+                                "this chat launched for the unit")
             action.add_argument("--transcript", type=Path)
-            action.add_argument("--attribution", choices=("dedicated", "shared"), required=True)
+            action.add_argument("--attribution", choices=("dedicated", "shared"),
+                                help="Required with --session; workers are always dedicated")
     session = actions.add_parser(
-        "metrics-session", help="Import a whole Conductor chat's usage as its own metrics row")
-    session.add_argument("--session", required=True)
+        "metrics-session", help="Import a whole chat's usage, with its sub-agents, as its own row")
+    session.add_argument("--session", help="Claude, Conductor or Paseo session; defaults to this chat")
     session.add_argument("--label", required=True)
     session.add_argument("--wait-idle-minutes", type=int, default=0,
                          help="Wait until the chat stops working, so its last turn is reported")
@@ -92,6 +95,41 @@ def _artifact(state: dict[str, Any], path: Path | None) -> Any:
         return read_json(resolved)
     except (ValueError, OSError) as error:
         raise OrchestrationError("Observability receipt is not readable JSON") from error
+
+
+def _own_session() -> str:
+    session = os.environ.get("CLAUDE_CODE_SESSION_ID", "").strip()
+    if not session:
+        raise RunBlocked("This is not a Claude Code chat; pass --session")
+    return session
+
+
+def _unavailable(session_id: str, reason: str) -> dict[str, Any]:
+    return {"sessionId": session_id, "availability": "unavailable", "requests": {}, "reason": reason}
+
+
+def _worker_usage(state: dict[str, Any], unit: str, attempt: int) -> dict[str, Any]:
+    record = read_json(metrics.record_path(state, unit, attempt)) or {}
+    if not record.get("finishedAt"):
+        raise RunBlocked("Finish the metric unit before importing its workers")
+    session = _own_session()
+    packages = [item.get("package") for key, items in (state.get("implementWorkers") or {}).items()
+                for item in items
+                if key == unit or Path(item.get("finding") or "").stem == unit]
+    usage = claude_transcripts.worker_usage(session, packages, record["startedAt"], record["finishedAt"])
+    return usage or _unavailable(session, "This machine has no transcript of this chat")
+
+
+def attach_workers(state: dict[str, Any], unit: str, attempt: int) -> dict[str, Any]:
+    """Best effort after metrics-finish: a missing transcript must not fail a validated ticket."""
+    try:
+        usage = _worker_usage(state, unit, attempt)
+        if usage["availability"] != "reported":
+            return {"imported": False, "reason": usage.get("reason")}
+        metrics.attach_usage(state, unit, attempt, usage, "dedicated")
+        return {"imported": True, "requests": len(usage["requests"])}
+    except OrchestrationError as error:
+        return {"imported": False, "reason": str(error)}
 
 
 def _session_status(cli: str, session_id: str) -> str | None:
@@ -152,11 +190,21 @@ def dispatch(state: dict[str, Any], args: argparse.Namespace, linear_factory: Ca
         return metrics.start(state, args.unit, args.kind, args.attempt, args.model, args.effort)
     if args.action == "metrics-finish":
         item = metrics.finish(state, args.unit, args.attempt, args.status, _artifact(state, args.receipt))
-        return {"metric": item, "linear": _publish_safely(state, linear_factory, configuration)}
+        workers = attach_workers(state, args.unit, args.attempt) if item["kind"] == "ticket" else None
+        return {"metric": read_json(metrics.record_path(state, args.unit, args.attempt)),
+                "workerUsage": workers, "linear": _publish_safely(state, linear_factory, configuration)}
     if args.action == "metrics-usage":
+        if args.session and not args.attribution:
+            raise RunBlocked("Pass --attribution dedicated or shared with --session")
         if args.transcript:
+            if not args.session:
+                raise RunBlocked("--transcript requires --session")
             transcript = _artifact(state, args.transcript)
             usage = conductor_usage(transcript, args.session)
+        elif not args.session:
+            usage = _worker_usage(state, args.unit, args.attempt)
+        elif local := claude_transcripts.session_usage(args.session):
+            usage = local
         else:
             try:
                 usage = conductor_usage(_session_transcript(conductor_cli(), args.session), args.session)
@@ -164,24 +212,30 @@ def dispatch(state: dict[str, Any], args: argparse.Namespace, linear_factory: Ca
                 usage = {"source": "conductor-sdk", "sessionId": args.session,
                          "availability": "unavailable", "requests": {},
                          "reason": "Transcript could not be read completely"}
-        item = metrics.attach_usage(state, args.unit, args.attempt, usage, args.attribution)
+        item = metrics.attach_usage(state, args.unit, args.attempt, usage,
+                                    args.attribution if args.session else "dedicated")
         return {"metric": item, "linear": _publish_safely(state, linear_factory, configuration)}
     if args.action == "metrics-session":
-        cli = conductor_cli()
-        deadline = time.monotonic() + args.wait_idle_minutes * 60
-        while args.wait_idle_minutes and _session_status(cli, args.session) == "working":
-            if time.monotonic() > deadline:
-                raise RunBlocked("The chat is still working; import its usage later")
-            time.sleep(IDLE_POLL_SECONDS)
-        try:
-            transcript = _session_transcript(cli, args.session)
-            usage = conductor_usage(transcript, args.session)
-        except OrchestrationError:
-            transcript = None
-            usage = {"sessionId": args.session, "requests": {}, "availability": "unavailable"}
+        session = args.session or _own_session()
+        usage = claude_transcripts.session_usage(session)
+        transcript = None
+        if run_mode(state) == "conductor":
+            # Conductor also keeps the turn boundaries that measure human and test waits.
+            cli = conductor_cli()
+            deadline = time.monotonic() + args.wait_idle_minutes * 60
+            while args.wait_idle_minutes and _session_status(cli, session) == "working":
+                if time.monotonic() > deadline:
+                    raise RunBlocked("The chat is still working; import its usage later")
+                time.sleep(IDLE_POLL_SECONDS)
+            try:
+                transcript = _session_transcript(cli, session)
+                usage = usage or conductor_usage(transcript, session)
+            except OrchestrationError:
+                transcript = None
+        usage = usage or _unavailable(session, "No transcript of this chat was found")
         if transcript is not None:
-            waits.keep_conversation(state, args.session, args.label,
-                                    waits.conversation_signals(transcript, args.session))
+            waits.keep_conversation(state, session, args.label,
+                                    waits.conversation_signals(transcript, session))
             save_state(state)
         item = metrics.record_session(state, args.label, usage)
         return {"metric": item, "linear": _publish_safely(state, linear_factory, configuration)}
