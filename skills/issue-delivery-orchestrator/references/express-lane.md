@@ -56,7 +56,9 @@ muestra como `lane`.
    aprobación, registrar `size-estimate` y completar el checkpoint `grill` como siempre.
 2. **Implement.** Igual que el flujo normal: un worker con `implement-package`, el recibo de `test`
    y un commit. Al completar `checkpoint --phase implement`, el motor salta a `manual-revision` y
-   registra `refactor` como `skipped`. No ejecutar `refactor-package`.
+   registra `refactor` como `skipped`. No ejecutar `refactor-package`. Antes del checkpoint, el
+   chat principal ejecuta el `Check` de cada fila de `### Applicable rules and ADRs` del spec contra
+   el diff; una violación vuelve al worker como finding.
 3. **QA en el chat principal.** No ejecutar `qa-session`, `qa-wait` ni `qa-resume`. El chat
    principal prepara el runtime (`runtime-init`, apps necesarias, `runtime-recipe`) y ejecuta él
    mismo cada caso del QA Script según [qa-script.md](qa-script.md):

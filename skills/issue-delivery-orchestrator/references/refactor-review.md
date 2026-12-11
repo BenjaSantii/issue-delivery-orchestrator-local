@@ -99,6 +99,14 @@ Revisar y corregir únicamente problemas introducidos o agravados por el run:
 No aplicar patrones de diseño por catálogo. Cada refactor debe eliminar un problema observable y
 mantener interfaces pequeñas, cohesión alta y complejidad oculta por el dueño correcto.
 
+## Gate de reglas y ADRs
+
+Ejecutar el `Check` de cada fila de `### Applicable rules and ADRs` del spec contra el diff del run.
+Corregir dentro del allowlist cada violación concreta y registrar la fila, la evidencia y el
+cambio. Si una regla o un ADR que gobierna un archivo del diff no está en la tabla, aplicarlo
+igual y anotarlo en el recibo. Si cumplirlo exige cambiar una decisión del spec, devolver
+`NEEDS_USER_DECISION`.
+
 ## Gate de UI
 
 Si el scope incluye archivos que renderizan UI, leer [ui-review.md](ui-review.md) completamente y
@@ -133,6 +141,7 @@ Guardar un recibo Markdown bajo
 | Repositories | PASS / FIXED / NOT_APPLICABLE | Paths y símbolos | Resumen |
 | Helpers/reuse | PASS / FIXED / NOT_APPLICABLE | Búsquedas y paths | Resumen |
 | Diseño/clean code | PASS / FIXED | Findings inspeccionados | Resumen |
+| Reglas y ADRs | PASS / FIXED | Filas del spec y resultado de cada Check | Resumen |
 | UI | PASS / FIXED / NOT_APPLICABLE | Archivos UI revisados y observaciones | Resumen |
 | Tamaño | PASS / FIXED | Conteos baseline/final | Resumen |
 

@@ -41,6 +41,10 @@ QA_BASIC = "| QA-001 | happy-path | Horarios | UI | Abrir ficha | Se ve el horar
 def spec(rows: str, extra: str = "", qa: str = QA_BASIC) -> str:
     return (
         "## Implementation Decisions\n\nx\n\n"
+        "### Applicable rules and ADRs\n\n"
+        "| Source | Rule or decision | How this spec complies | Check |\n| --- | --- | --- | --- |\n"
+        "| `docs/adr/0001-x.md` | Backends own their data | Reads go through the owner | `rg -n \"x\" apps/y` |\n"
+        "\n"
         "## Risk Catalog\n\n"
         "| Risk category | Applies | Evidence | Coverage |\n"
         "| --- | --- | --- | --- |\n"
@@ -65,6 +69,14 @@ ALL_NO = "\n".join(
 class SpecLintTests(unittest.TestCase):
     def test_accepts_complete_catalog(self):
         self.assertEqual(lint_spec(spec(ALL_NO)), [])
+
+    def test_rules_and_adrs_need_a_source_path_and_a_check(self):
+        unverifiable = spec(ALL_NO).replace("`docs/adr/0001-x.md`", "the ADR").replace(
+            '`rg -n "x" apps/y`', "—")
+        self.assertTrue(any("source path in backticks and a Check" in e
+                            for e in lint_spec(unverifiable)))
+        missing = spec(ALL_NO).replace("### Applicable rules and ADRs", "### Notes")
+        self.assertIn("Missing section `### Applicable rules and ADRs`", lint_spec(missing))
 
 
     def test_prototype_line_accepts_only_yes_or_no(self):

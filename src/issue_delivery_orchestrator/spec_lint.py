@@ -31,6 +31,7 @@ TESTING_DECISIONS_HEADER = (
     "Unique signal",
     "Superseded test",
 )
+RULES_HEADER = ("Source", "Rule or decision", "How this spec complies", "Check")
 CONSUMER_INVENTORY_HEADER = ("Changed concept", "Consumer", "Surface", "Handled by")
 STATE_MODEL_HEADER = ("State", "Entered when", "User sees", "Allowed actions", "Exit")
 _EMPTY = {"", "-", "—", "n/a", "na", "none", "ninguno", "tbd", "por confirmar"}
@@ -129,6 +130,10 @@ def lint_spec(markdown: str) -> list[str]:
     from .qa_script import lint_qa_script
 
     errors: list[str] = []
+    for row in _require_table(markdown, "### Applicable rules and ADRs", RULES_HEADER, errors):
+        if len(row) != len(RULES_HEADER) or not _EVIDENCE.search(row[0]) or _blank(row[3]):
+            errors.append("Each rule or ADR row needs its source path in backticks and a Check: "
+                          + " | ".join(row))
     _require_table(markdown, "## Testing Decisions", TESTING_DECISIONS_HEADER, errors)
     rows = _require_table(markdown, "## Risk Catalog", RISK_CATALOG_HEADER, errors)
 

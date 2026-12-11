@@ -21,6 +21,10 @@ from issue_delivery_orchestrator.linear import LinearComment, LinearIssue
 from issue_delivery_orchestrator.spec_lint import RISK_CATEGORIES
 
 VALID_SPEC_TAIL = (
+    "\n"
+    "### Applicable rules and ADRs\n\n"
+    "| Source | Rule or decision | How this spec complies | Check |\n| --- | --- | --- | --- |\n"
+    "| `docs/adr/0001-x.md` | Backends own their data | Reads go through the owner | `rg -n \"x\" apps/y` |\n"
     "\n## Risk Catalog\n\n"
     "| Risk category | Applies | Evidence | Coverage |\n| --- | --- | --- | --- |\n"
     + "".join(

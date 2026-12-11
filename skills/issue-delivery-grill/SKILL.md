@@ -16,7 +16,20 @@ Return the canonical spec in the conversation unless the user explicitly request
 
 ## Build repository awareness
 
-Read every applicable `AGENTS.md` before evaluating the proposal. Resolve the repository root, then inspect the relevant context map, domain documentation, ADRs, source task, owning code, schemas, routes, and existing tests.
+Read every applicable `AGENTS.md` before evaluating the proposal. Resolve the repository root, then inspect the relevant context map, domain documentation, source task, owning code, schemas, routes, and existing tests.
+
+Find the rules and decisions that govern the change before designing it. Reviews reject code that
+breaks them, and fixing that after Implement costs a full repair cycle.
+
+- Rules: apply the layers the root `AGENTS.md` defines, such as coding standards, the rule files
+  whose index topic matches the change, the `AGENTS.md` of every app or package the change
+  touches, and inline comments on the symbols it uses.
+- ADRs: search the ADR folder for the apps, domains, entities and seams the change touches (for
+  example `rg -il '<app>|<entity>' docs/adr`). Read each match whose status is accepted, and
+  follow `amended by` and `superseded by` links to the decision that is in force.
+
+Record each one that constrains a change in `### Applicable rules and ADRs`, with a check the
+implementer and the reviewers can run on the diff.
 
 Within Issue Delivery Orchestrator, consume the Linear description and comments returned by
 `issue-delivery <issue> read-linear-issue`. Never invoke `$linear`, `linear:linear`,
@@ -182,12 +195,13 @@ or cross-cutting layout or navigation.
 
 In express:
 
-1. Do not interview. Read the issue with `read-linear-issue`, the owning code, tests and every
-   applicable `AGENTS.md`, and answer each question you would have asked with the orchestrator's
+1. Do not interview. Read the issue with `read-linear-issue`, the owning code, tests, every
+   applicable `AGENTS.md` and the rules and ADRs that govern the change (see
+   [Build repository awareness](#build-repository-awareness)), and answer each question you would have asked with the orchestrator's
    `references/decision-policy.md`.
 2. Draft in one go the canonical spec with `Lane: express` and `Prototype: no`, the single ticket
    in the ticket publisher's format, and a QA Script of at most four cases. Keep the Risk Catalog,
-   Testing Decisions and DB evidence rules unchanged.
+   Testing Decisions, Applicable rules and ADRs and DB evidence rules unchanged.
 3. Present spec and ticket together and ask for ONE approval. Ask a question only when the
    decision policy reserves it for the user, and batch every such question into that same
    message with a recommended answer.
@@ -212,7 +226,7 @@ still skip it.
 
 Define a high-level implementation architecture sufficient for an autonomous implementer. Cover the relevant owner, boundary, data flow, persistence, authorization, failure behavior, rollout, and testing decisions without prescribing a file-by-file patch.
 
-Call out conflicts with repository standards immediately. Prefer existing module boundaries and naming. Do not produce a premature architecture summary while blocking decisions remain unresolved.
+Call out conflicts with repository standards immediately. When the request contradicts a rule or an accepted ADR, ask the user whether to comply or to replace the decision with a new ADR that supersedes it; recommend complying unless the evidence shows the old decision no longer holds. Prefer existing module boundaries and naming. Do not produce a premature architecture summary while blocking decisions remain unresolved.
 
 At the end of the interview, summarize the agreed architecture and compare it with the original source task. Surface obsolete requirements, changed invariants, new constraints, resolved ambiguities, API or data-model changes, permission or audit implications, and newly excluded scope.
 
@@ -260,6 +274,11 @@ transaction, error-handling, rollout, migration, and compatibility decisions.>
 | --- | --- | --- | --- | --- | --- |
 | ... | ... | ... | ... | ... | ... |
 
+### Applicable rules and ADRs
+| Source | Rule or decision | How this spec complies | Check |
+| --- | --- | --- | --- |
+| `<path to the rule file, AGENTS.md or ADR>` | <the rule or decision that constrains this change> | <the spec decision that satisfies it> | <`rg` command, Testing Decisions row or review step that proves it on the diff> |
+
 ## Risk Catalog
 
 | Risk category | Applies | Evidence | Coverage |
@@ -300,8 +319,8 @@ transaction, error-handling, rollout, migration, and compatibility decisions.>
 <Source links, UI validation flows, screenshot expectations, rollout notes, or None.>
 ```
 
-Keep the exact `Testing Decisions`, `Risk Catalog`, `Consumer inventory`, `State model` and
-`QA Script` table headers because the orchestrator validates them before publication. Keep
+Keep the exact `Applicable rules and ADRs`, `Testing Decisions`, `Risk Catalog`, `Consumer
+inventory`, `State model` and `QA Script` table headers because the orchestrator validates them before publication. Keep
 `Deferred`, `Rejected`, and `Out of Scope` semantically distinct:
 
 - `Deferred`: potentially valuable later, with a trigger.
@@ -309,6 +328,8 @@ Keep the exact `Testing Decisions`, `Risk Catalog`, `Consumer inventory`, `State
 - `Out of Scope`: neighboring behavior this spec does not change.
 
 When no public seam changes, keep `### Changed seams` and state `None`; do not invent one.
+List in `### Applicable rules and ADRs` only the rules and ADRs that constrain this change, not
+every rule that always applies.
 
 Output the spec body without orchestrator HTML markers. `issue-delivery-spec-publisher` owns
 insertion between the canonical markers and initialization of the tickets block.
@@ -327,7 +348,9 @@ Before presenting the spec, verify:
 - The QA Script has a happy path per user story, covers every applicable risk, and each
   concurrency case names its committed race test.
 - No unresolved material decision remains.
-- The spec is internally consistent with repository rules and the source task.
+- Every rule and accepted ADR that constrains the change has a row with its source path and a
+  check, and no decision contradicts one unless the user approved a superseding ADR.
+- The spec is internally consistent with the source task.
 
 ## Reconcile and publish
 
