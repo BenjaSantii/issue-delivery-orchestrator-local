@@ -478,7 +478,10 @@ use `mobile-web-reviewer`, which emulates 360×800 and 390×844 touch devices, c
 on-screen keyboard does not hide focused fields or the primary action, and measures drag and swipe
 smoothness. Conductor always uses browser simulation and never requires a phone or ADB.
 Native OS limitations are informational (`nativeValidation: not-executed`), not blockers for
-the simulated web review. Native ADB evidence is available only outside Conductor when requested.
+the simulated web review. A change with native behavior (native code or config, native
+dependencies, or JS that uses OS APIs such as permissions, GPS or notifications) must be tested on
+a device before merge, Android first when both platforms change. Conductor records it as
+`nativeValidation: pending-device` and a local session tests it with ADB.
 
 The mobile helpers have their own browser test suite:
 

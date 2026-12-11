@@ -91,7 +91,10 @@ modo. Las capturas y recibos siguen el mismo contrato de evidencia, con `provide
 ## Límites
 
 - No usar la ausencia de dispositivo nativo como BLOCKED/NATIVE-ONLY. Registrar
-  `nativeValidation: not-executed` como limitación de la simulación. Fallos reales de la app o
+  `nativeValidation: not-executed` como limitación de la simulación. Si el cambio tiene
+  comportamiento nativo, registrar `nativeValidation: pending-device` y dejar la prueba en
+  dispositivo pendiente en la PR y en el handoff según
+  [native-device-validation.md](native-device-validation.md). Fallos reales de la app o
   infraestructura web siguen siendo FAIL/BLOCKED; no convertirlos en PASS ni inventar evidencia.
 - El preview público de Conductor (`conductor preview set`) no es necesario: Playwright corre en la
   misma VM que el Local Runtime.

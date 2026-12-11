@@ -137,7 +137,11 @@ requirement merely because the product is Expo/native. Record OS-specific limits
 Use [conductor-validation.md](../issue-delivery-orchestrator/references/conductor-validation.md):
 native contracts use Jest/scripts against real code with mocked OS adapters; browser UI uses
 localhost ports 3001–3004. State these methods in QA Steps/Evidence so a passing native-contract
-test does not later turn into a phone or waiver requirement.
+test does not later turn into a waiver requirement.
+If the change has native behavior as defined in
+[native-device-validation.md](../issue-delivery-orchestrator/references/native-device-validation.md),
+add a device test to QA Steps: Android first when both platforms change. In Conductor it stays
+pending until a local session runs it.
 
 ## Design the QA script
 

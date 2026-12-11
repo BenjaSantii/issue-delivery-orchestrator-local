@@ -60,6 +60,8 @@ se observó en web. Identificar el método como Jest/script con adaptador nativo
 
 El caso puede ser PASS cuando sus reglas y callbacks se comprueban de esta manera y las
 interacciones web aplicables pasan. No requiere WAIVED por ausencia de dispositivo. Un test
-fallido es FAIL; no poder ejecutar o cubrir la regla es BLOCKED, con causa concreta. Registrar
-`nativeValidation: not-executed` para el SO real como nota informativa, sin certificar GPS de
-fondo, permisos, avisos o rendimiento en un teléfono físico.
+fallido es FAIL; no poder ejecutar o cubrir la regla es BLOCKED, con causa concreta. Esto no
+certifica GPS de fondo, permisos, avisos ni rendimiento en un teléfono físico. Si el cambio tiene
+comportamiento nativo, registrar `nativeValidation: pending-device` y dejar la prueba en
+dispositivo como pendiente según [native-device-validation.md](native-device-validation.md). Si no
+lo tiene, registrar `nativeValidation: not-executed` como nota informativa.

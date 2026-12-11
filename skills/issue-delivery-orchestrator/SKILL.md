@@ -383,11 +383,14 @@ su flujo previo; no añadirles el flag ni actualizar sus chats para aplicar esta
 
 En modo Conductor, la validación móvil siempre es simulación web según
 `issue-delivery-mobile-web-review`; no requiere teléfono, ADB ni emulador nativo. Registrar las
-limitaciones del SO como informativas, sin afirmar validación nativa ni bloquear por dispositivo.
+limitaciones del SO como informativas, sin afirmar validación nativa.
 Aplicar [conductor-validation.md](references/conductor-validation.md): vistas web en
 localhost:3001–3004 y contratos nativos validados con Jest o scripts, con sus assertions como
-evidencia del caso. No exigir teléfono ni WAIVED si la validación acordada pasa.
-Fuera de Conductor, si el usuario pide validación Android nativa y autoriza ADB, aplicar
+evidencia del caso. No exigir WAIVED si la validación acordada pasa.
+Si el cambio tiene comportamiento nativo, aplicar además
+[native-device-validation.md](references/native-device-validation.md): la prueba en dispositivo es
+obligatoria antes del merge y, con cambios en ambas plataformas, Android va primero. En Conductor
+queda como pendiente en la PR y en el handoff. Fuera de Conductor se hace con ADB según
 [native-adb-evidence.md](references/native-adb-evidence.md), que permite provider=adb sin cambiar
 el reviewer web persistido y conserva los demás gates.
 

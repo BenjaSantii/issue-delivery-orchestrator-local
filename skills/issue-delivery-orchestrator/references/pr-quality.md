@@ -101,7 +101,8 @@ SHA verificado: `<sha completo>`
 Reglas:
 
 - Copiar comandos, códigos de salida y conteos desde los recibos de `test`; no resumir de memoria.
-- En Conductor, declarar simulación web móvil y sus límites; no exigir teléfono ni emulador nativo.
-- Fuera de Conductor, para apps móviles nativas, declarar dispositivo o emulador y build probado. Si no hubo prueba en
-  dispositivo, decirlo en `No ejecutado`; no dejar que el reviewer lo infiera.
+- En Conductor, declarar simulación web móvil y sus límites. Si el cambio tiene comportamiento nativo, agregar la
+  sección `Pendiente` con la prueba en dispositivo según [native-device-validation.md](native-device-validation.md).
+- Fuera de Conductor, para apps móviles nativas, declarar dispositivo o emulador y build probado. Un cambio con
+  comportamiento nativo no se entrega sin prueba en dispositivo; si iOS quedó sin probar, decirlo en `No ejecutado`.
 - No incluir secretos, URLs privadas ni datos del ledger.
