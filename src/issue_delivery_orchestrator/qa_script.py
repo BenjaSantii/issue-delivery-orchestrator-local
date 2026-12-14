@@ -224,11 +224,13 @@ def validate_qa_results(state: dict[str, Any], results_path: Path) -> dict[str, 
             "screenshots": [],
             "output": None,
         }
-        if verified_commit != head:
+        origin = ((state.get("qaSession") or {}).get("carried") or {}).get(qa_id, {}) if qa_id not in by_id else {}
+        # A spec-only change keeps the commit, so the carried case still has to read as inherited.
+        if verified_commit != head or origin.get("artifactsChanged"):
             entry.update(carried=True, verifiedCommit=verified_commit)
-            equivalent = ((state.get("qaSession") or {}).get("carried") or {}).get(qa_id, {}).get("equivalentCommit")
-            if equivalent:
-                entry["equivalentCommit"] = equivalent
+            for key in ("equivalentCommit", "artifactsChanged"):
+                if origin.get(key):
+                    entry[key] = origin[key]
         if status in {"FAIL", "BLOCKED"}:
             failing.append(f"{qa_id} {status}: {summary}")
         if status == "WAIVED":
@@ -370,7 +372,9 @@ def _qa_summary(run_id: str, results: dict[str, Any]) -> list[str]:
         summary = case["summary"].replace("|", "\\|").replace("\n", " ")
         if case.get("carried"):
             rebase = " (mismo parche tras un rebase)" if case.get("equivalentCommit") else ""
-            summary = f"Heredado de `{case['verifiedCommit'][:12]}`{rebase}: {summary}"
+            changed = (f" pese al cambio de {' y '.join(case['artifactsChanged'])}, con su fila del "
+                       "QA Script igual" if case.get("artifactsChanged") else "")
+            summary = f"Heredado de `{case['verifiedCommit'][:12]}`{rebase}{changed}: {summary}"
         rows.append(
             f"| {case['id']} | {case['type']} | {case['surface']} | {case['covers']} "
             f"| {icon} {case['status']} | {summary} |"
@@ -378,6 +382,10 @@ def _qa_summary(run_id: str, results: dict[str, Any]) -> list[str]:
     carried = [case["id"] for case in results["cases"] if case.get("carried")]
     reuse = ["", f"Casos heredados sin reejecutar, verificados en un commit anterior: "
                  f"{', '.join(carried)}"] if carried else []
+    across = [case["id"] for case in results["cases"] if case.get("artifactsChanged")]
+    if across:
+        reuse += ["", "Heredados pese a un cambio del spec o los tickets aprobados, porque su fila del "
+                      f"QA Script no cambió: {', '.join(across)}"]
     return [
         f"### {qa_comment_marker(run_id)}",
         "",

@@ -332,10 +332,63 @@ class FreshQATests(unittest.TestCase):
             self.rerun("QA-001")
         self.state["qaSession"]["verifiedCommit"] = self.fixture.head
         (self.fixture.worktree / self.state["artifacts"]["tickets"]).write_text("changed scope")
-        with self.assertRaisesRegex(RunBlocked, "spec or tickets changed"):
+        # Runs registered before per-case hashes cannot tell which rows changed.
+        self.state["qaSession"].pop("qaCaseSha256")
+        with self.assertRaisesRegex(RunBlocked, "spec or tickets changed; QA must rerun every case"):
             self.rerun("QA-001")
         with self.assertRaisesRegex(RunBlocked, "cannot be combined"):
             self.rerun("all", "QA-001")
+
+    def edit_spec(self, *replacements):
+        spec = self.fixture.worktree / self.state["artifacts"]["spec"]
+        text = spec.read_text()
+        for before, after in replacements:
+            self.assertIn(before, text)
+            text = text.replace(before, after)
+        spec.write_text(text)
+
+    def test_rerun_carries_cases_across_a_spec_change_that_left_their_row_alone(self):
+        self.qa_round("review", {"QA-001", "QA-002", "QA-003"})
+        # A review round edits prose outside the QA Script and no code changes: ERP-408.
+        self.edit_spec(("## Out of Scope\n\nNone", "## Out of Scope\n\nReportes históricos"))
+        entry = self.rerun("QA-001")
+        self.assertEqual(entry["rerun"], ["QA-001"])
+        self.assertEqual(sorted(entry["carried"]), ["QA-002", "QA-003"])
+        self.assertEqual(entry["carried"]["QA-002"]["artifactsChanged"], ["spec"])
+        result = validate_qa_results(self.state, self.qa_round(entry["reviewSessionId"], {"QA-001"}))
+        carried = {case["id"]: case for case in result["cases"] if case.get("carried")}
+        self.assertEqual(sorted(carried), ["QA-002", "QA-003"])
+        self.assertEqual(carried["QA-003"]["artifactsChanged"], ["spec"])
+        body = qa_comment_body("run-1", result, {}, self.fixture.worktree)
+        self.assertIn("pese al cambio de spec", body)
+        self.assertIn("Heredados pese a un cambio del spec o los tickets aprobados", body)
+
+    def test_spec_change_reruns_cases_whose_row_changed_and_new_cases(self):
+        self.qa_round("review", {"QA-001", "QA-002", "QA-003"})
+        self.repair("fix-1")
+        self.edit_spec(("| 200 con paradas |", "| 200 con paradas ordenadas |"),
+                       (f"`{qa_examples.RACE_TEST}` |\n", f"`{qa_examples.RACE_TEST}` |\n"
+                        "| QA-004 | edge-case | US-002 | API | GET de una ruta vacía | 200 sin paradas | Salida | — |\n"))
+        (self.fixture.worktree / self.state["artifacts"]["tickets"]).write_text("changed scope")
+        entry = self.rerun("QA-001")
+        self.assertEqual(entry["rerun"], ["QA-001", "QA-002", "QA-004"])
+        self.assertEqual(list(entry["carried"]), ["QA-003"])
+        self.assertEqual(entry["carried"]["QA-003"]["artifactsChanged"], ["spec", "tickets"])
+        # The new QA pins the new rows, so the next round compares against them.
+        self.assertEqual(entry["qaCaseSha256"], fresh_qa.case_hashes(self.state))
+
+    def test_carrying_across_a_spec_change_after_manual_revision_needs_the_user(self):
+        self.qa_round("review", {"QA-001", "QA-002", "QA-003"})
+        self.state["phases"] = [{"phase": "manual-revision", "status": "completed"}]
+        self.state["currentPhase"] = None
+        self.edit_spec(("## Out of Scope\n\nNone", "## Out of Scope\n\nReportes históricos"))
+        with self.assertRaisesRegex(RunBlocked, "after manual revision; carrying cases needs the user"):
+            self.rerun("QA-001")
+        catalog = {"agents": [{"agent": "claude", "models": ["sonnet-5-5-1m"], "efforts": ["high"]}]}
+        entry, created = self.launch_with({"model": "sonnet-5-5-1m", "effort": "high"}, catalog,
+                                          rerun=["QA-001"], user_approval="sí, sólo QA-001")
+        self.assertEqual((entry["rerun"], sorted(entry["carried"]), len(created)),
+                         (["QA-001"], ["QA-002", "QA-003"], 1))
 
     def test_approved_spec_qa_model_applies_when_launch_named_none(self):
         self.state.pop("qaSession", None)
@@ -476,6 +529,16 @@ class FreshQATests(unittest.TestCase):
         self.assertEqual(entry["rerun"], ["QA-002"])
         self.assertEqual(sorted(entry["carried"]), ["QA-001", "QA-003"])
         self.assertEqual(len(created), 1)
+
+    def test_rebase_across_a_spec_change_keeps_unchanged_rows_and_pends_the_rest(self):
+        self.rebased_branch()
+        self.edit_spec(("| 200 con paradas |", "| 200 con paradas ordenadas |"))
+        with patch("issue_delivery_orchestrator.fresh_qa.integration_ref", return_value="base"):
+            outcome = fresh_qa.rebase(self.state)
+            self.assertEqual((outcome["carried"], outcome["pending"]), (["QA-001", "QA-003"], ["QA-002"]))
+            entry, _ = self.replace(implementation="implementation")
+        self.assertEqual((entry["rerun"], sorted(entry["carried"])), (["QA-002"], ["QA-001", "QA-003"]))
+        self.assertEqual(entry["carried"]["QA-001"]["artifactsChanged"], ["spec"])
 
     def test_rebase_refuses_a_changed_patch_or_plain_new_commits(self):
         self.rebased_branch(change_patch=True)

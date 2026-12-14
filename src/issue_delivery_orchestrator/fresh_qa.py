@@ -9,6 +9,7 @@ from typing import Any
 
 from .cloud_launch import _json_output, conductor_cli, stop_reason, workspace_sessions
 from .errors import RunBlocked
+from .linear import normalize_linear_markdown
 from .spec_lint import approved_lane
 from .stack import integration_ref
 from .state import now, run_mode, run_root, save_state
@@ -34,7 +35,44 @@ def snapshot(state: dict[str, Any]) -> dict[str, str]:
     return result
 
 
-def reuse_plan(state: dict[str, Any], pinned: dict[str, str], requested: list[str]) -> dict[str, Any]:
+def case_hashes(state: dict[str, Any]) -> dict[str, str]:
+    """One hash per QA Script row, so a spec edit that leaves a case's row alone keeps its PASS."""
+    from .qa_script import QA_HEADER, approved_qa_cases
+
+    return {case["QA ID"]: hashlib.sha256(normalize_linear_markdown(
+        " | ".join(case[column] for column in QA_HEADER)).encode()).hexdigest()
+        for case in approved_qa_cases(state) or []}
+
+
+def _manual_revision_completed(state: dict[str, Any]) -> bool:
+    return any(item.get("phase") == "manual-revision" and item.get("status") == "completed"
+               for item in state.get("phases") or [])
+
+
+def contract_changes(state: dict[str, Any], entry: dict[str, Any], pinned: dict[str, str],
+                     user_approval: str | None) -> tuple[list[str], dict[str, str]]:
+    """Approved artifacts changed since the QA, and the rows it saw; blocks when its cases cannot carry."""
+    changed = [key for key in ("spec", "tickets") if entry.get(key + "Sha256") != pinned[key + "Sha256"]]
+    if not changed:
+        return [], {}
+    rows = entry.get("qaCaseSha256")
+    if not rows:
+        raise RunBlocked("The approved spec or tickets changed; QA must rerun every case")
+    # Before manual revision an explicit --rerun is the controller's call; after it, only the user's.
+    if _manual_revision_completed(state) and not (user_approval or "").strip():
+        raise RunBlocked("The approved spec or tickets changed after manual revision; carrying cases "
+                         "needs the user's round with --user-approved, or rerun every case")
+    return changed, rows
+
+
+def _carry(origin: dict[str, Any], changed: list[str]) -> dict[str, Any]:
+    if not changed:
+        return origin
+    return {**origin, "artifactsChanged": sorted(set(origin.get("artifactsChanged") or []) | set(changed))}
+
+
+def reuse_plan(state: dict[str, Any], pinned: dict[str, str], requested: list[str],
+               user_approval: str | None = None) -> dict[str, Any]:
     """Cases to rerun after a repair and PASS cases carried over from the previous candidate."""
     from .qa_script import approved_qa_cases
 
@@ -44,8 +82,7 @@ def reuse_plan(state: dict[str, Any], pinned: dict[str, str], requested: list[st
     commit = previous.get("verifiedCommit")
     if not previous.get("reviewSessionId") or not commit:
         raise RunBlocked("No previous QA to reuse; run qa-session without --rerun")
-    if any(previous.get(key) != pinned[key] for key in ("specSha256", "ticketsSha256")):
-        raise RunBlocked("The approved spec or tickets changed; QA must rerun every case")
+    changed, rows = contract_changes(state, previous, pinned, user_approval)
     if run(["git", "merge-base", "--is-ancestor", commit, "HEAD"], cwd=worktree,
            check=False).returncode != 0:
         raise RunBlocked("The previous QA commit is not an ancestor of HEAD; QA must rerun every case")
@@ -74,14 +111,16 @@ def reuse_plan(state: dict[str, Any], pinned: dict[str, str], requested: list[st
                 for item in results.get("cases") or [] if isinstance(item, dict)}
     inherited = previous.get("carried") or {}
     relative = str(archived.resolve().relative_to(worktree.resolve()))
+    current_rows = case_hashes(state) if changed else {}
     carried, rerun = {}, []
     for qa_id in expected:
-        if qa_id in requested:
+        # A new case has no stored row, so it reruns like one whose row changed.
+        if qa_id in requested or (changed and rows.get(qa_id) != current_rows.get(qa_id)):
             rerun.append(qa_id)
         elif statuses.get(qa_id) == "PASS":
-            carried[qa_id] = {"verifiedCommit": commit, "results": relative}
+            carried[qa_id] = _carry({"verifiedCommit": commit, "results": relative}, changed)
         elif qa_id not in statuses and qa_id in inherited:
-            carried[qa_id] = inherited[qa_id]
+            carried[qa_id] = _carry(inherited[qa_id], changed)
         else:
             rerun.append(qa_id)
     return {"rerun": rerun, "carried": carried}
@@ -102,7 +141,7 @@ def _patch_id(worktree: Path, base: str, commit: str) -> str:
 
 
 def rebase(state: dict[str, Any], *, old_base: str | None = None,
-           rerun: list[str] | None = None) -> dict[str, Any]:
+           rerun: list[str] | None = None, user_approval: str | None = None) -> dict[str, Any]:
     """Re-pin a finished QA to the rebased HEAD when the branch's own patch did not change."""
     from .qa_script import approved_qa_cases
 
@@ -113,8 +152,7 @@ def rebase(state: dict[str, Any], *, old_base: str | None = None,
     if not entry.get("reviewSessionId") or not old:
         raise RunBlocked("No QA conversation is registered; run qa-session first")
     pinned = snapshot(state)
-    if any(entry.get(key) != pinned[key] for key in ("specSha256", "ticketsSha256")):
-        raise RunBlocked("The approved spec or tickets changed; QA must rerun every case")
+    changed, rows = contract_changes(state, entry, pinned, user_approval)
     head = pinned["verifiedCommit"]
     if head == old:
         raise RunBlocked("QA is already pinned to HEAD; nothing to re-pin")
@@ -145,12 +183,15 @@ def rebase(state: dict[str, Any], *, old_base: str | None = None,
     statuses = {str(item.get("id")): item.get("status") for item in results.get("cases") or []
                 if isinstance(item, dict)}
     inherited = entry.get("carried") or {}
+    current_rows = case_hashes(state) if changed else {}
     carried, pending = {}, []
     for qa_id in expected:
-        if qa_id not in requested and statuses.get(qa_id) == "PASS":
-            carried[qa_id] = {"verifiedCommit": old, "equivalentCommit": head, "results": relative}
-        elif qa_id not in requested and qa_id not in statuses and qa_id in inherited:
-            carried[qa_id] = {**inherited[qa_id], "equivalentCommit": head}
+        keep = qa_id not in requested and not (changed and rows.get(qa_id) != current_rows.get(qa_id))
+        if keep and statuses.get(qa_id) == "PASS":
+            carried[qa_id] = _carry({"verifiedCommit": old, "equivalentCommit": head, "results": relative},
+                                    changed)
+        elif keep and qa_id not in statuses and qa_id in inherited:
+            carried[qa_id] = _carry({**inherited[qa_id], "equivalentCommit": head}, changed)
         else:
             pending.append(qa_id)
     # The engine writes HEAD's file: no case ran again, every one is carried from the patch-identical commit.
@@ -159,6 +200,12 @@ def rebase(state: dict[str, Any], *, old_base: str | None = None,
         "reviewSessionId": entry["reviewSessionId"], "verifiedAt": now(), "rebasedFrom": old,
         "cases": []}, indent=2) + "\n")
     entry.update({"verifiedCommit": head, "baseCommit": new_base, "carried": carried, "rerun": pending})
+    if changed:
+        # The re-pinned QA now stands for the new contract; its pending cases rerun with --replace.
+        entry.update({key: pinned[key] for key in ("specSha256", "ticketsSha256")},
+                     qaCaseSha256=case_hashes(state))
+        if (user_approval or "").strip():
+            entry["userApproval"] = user_approval.strip()
     entry.setdefault("rebasedFrom", []).append(old)
     save_state(state)
     return {"verifiedCommit": head, "rebasedFrom": old, "carried": sorted(carried), "pending": pending,
@@ -399,7 +446,8 @@ def register(state: dict[str, Any], implementation_session: str, review_session:
         raise RunBlocked("Fresh QA is required only for new runs; do not retrofit active runs")
     if not implementation_session or not review_session or implementation_session == review_session:
         raise RunBlocked("QA must use a different, fresh conversation from implementation")
-    entry = {**(pinned or snapshot(state)), "implementationSessionId": implementation_session,
+    entry = {**(pinned or snapshot(state)), "qaCaseSha256": case_hashes(state),
+             "implementationSessionId": implementation_session,
              "reviewSessionId": review_session, "freshContext": True,
              "registeredAt": now(), "hostReceipt": host_receipt}
     state["qaSession"] = entry
@@ -499,7 +547,7 @@ def launch(state: dict[str, Any], workspace: str | None, implementation_session:
     if replace:
         plan = replacement_plan(state, pinned)
     else:
-        plan = reuse_plan(state, pinned, requested) if requested else None
+        plan = reuse_plan(state, pinned, requested, user_approval) if requested else None
     if plan and not plan["carried"]:
         plan = None
     contract = hashlib.sha256(json.dumps({**pinned, **configuration, "rerun": plan and plan["rerun"],
