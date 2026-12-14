@@ -390,6 +390,51 @@ class FreshQATests(unittest.TestCase):
         self.assertEqual((entry["rerun"], sorted(entry["carried"]), len(created)),
                          (["QA-001"], ["QA-002", "QA-003"], 1))
 
+    def spec_effort_round(self):
+        """The approved spec asks for opus at high effort and its first full QA passed."""
+        self.edit_spec(("Spec ID: SPEC-TS-1", "Spec ID: SPEC-TS-1\nQA Model: opus-5-5-1m\nQA Effort: high"))
+        fresh_qa.register(self.state, "implementation", "review", host_receipt="fixture")
+        self.qa_round("review", {"QA-001", "QA-002", "QA-003"})
+        self.repair("fix-1")
+        return {"agents": [{"agent": "claude", "models": ["opus-5-5-1m"],
+                            "efforts": ["low", "medium", "high"], "defaultEffort": "high"}]}
+
+    def test_partial_rerun_defaults_to_the_lower_rerun_effort(self):
+        catalog = self.spec_effort_round()
+        caller = {"model": "opus-5-5-1m", "effort": "high"}
+        entry, created = self.launch_with(caller, catalog, rerun=["QA-001"])
+        self.assertEqual((entry["model"], entry["effort"], entry["effortSource"]),
+                         ("opus-5-5-1m", "medium", "qa.rerunEffort"))
+        self.assertEqual(created[0][created[0].index("--effort") + 1], "medium")
+        again, created = self.launch_with(caller, catalog, rerun=["QA-001"])
+        self.assertEqual((again["reviewSessionId"], created), (entry["reviewSessionId"], []))
+        # A replacement of that round keeps its lower effort.
+        replaced, _ = self.launch_with(caller, catalog, replace=True)
+        self.assertEqual((replaced["effort"], replaced["rerunRequest"]), ("medium", ["QA-001"]))
+
+        # An explicit --effort wins; the profile key changes the default.
+        self.qa_round(replaced["reviewSessionId"], {"QA-001"})
+        self.repair("fix-2")
+        entry, _ = self.launch_with(caller, catalog, rerun=["QA-002"], model="opus-5-5-1m", effort="high")
+        self.assertEqual(entry["effort"], "high")
+        self.assertNotIn("effortSource", entry)
+        self.qa_round(entry["reviewSessionId"], {"QA-002"})
+        self.repair("fix-3")
+        with patch.object(fresh_qa, "settings", return_value=SimpleNamespace(qa_rerun_effort="low")):
+            entry, _ = self.launch_with(caller, catalog, rerun=["QA-003"])
+        self.assertEqual(entry["effort"], "low")
+
+    def test_full_qa_and_models_without_the_rerun_effort_keep_the_spec_effort(self):
+        catalog = self.spec_effort_round()
+        caller = {"model": "opus-5-5-1m", "effort": "high"}
+        entry, _ = self.launch_with(caller, catalog, rerun=["all"])
+        self.assertEqual((entry["effort"], entry.get("effortSource")), ("high", None))
+        self.qa_round(entry["reviewSessionId"], {"QA-001", "QA-002", "QA-003"})
+        self.repair("fix-2")
+        catalog["agents"][0]["efforts"] = ["high"]
+        entry, _ = self.launch_with(caller, catalog, rerun=["QA-001"])
+        self.assertEqual((entry["effort"], entry.get("effortSource")), ("high", None))
+
     def test_approved_spec_qa_model_applies_when_launch_named_none(self):
         self.state.pop("qaSession", None)
         spec = self.fixture.root / "planning" / "spec.md"

@@ -62,6 +62,9 @@
       }
     ]
   },
+  "qa": {
+    "rerunEffort": "medium"
+  },
   "slicing": {
     "maxProductLines": 4000,
     "estimateDeviation": 1.5,

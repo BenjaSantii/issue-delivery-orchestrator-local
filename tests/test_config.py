@@ -80,6 +80,7 @@ class ConfigTests(unittest.TestCase):
             self.assertEqual(configuration.github_expected_login, "developer")
             self.assertFalse(configuration.linear_comments_enabled)
             self.assertEqual(configuration.linear_self_assignment_labels, ())
+            self.assertEqual(configuration.qa_rerun_effort, "medium")
             self.assertNotIn("LINEAR_API_KEY", public)
             self.assertNotIn("secret", json.dumps(public))
 
@@ -116,6 +117,23 @@ class ConfigTests(unittest.TestCase):
         ):
             with self.assertRaisesRegex(Exception, "LINEAR_COMMENTS_ENABLED"):
                 settings()
+
+    def test_profile_sets_or_disables_the_qa_rerun_effort(self):
+        source = json.loads((Path(__file__).resolve().parents[1] / "profiles" / "turboshop.json").read_text())
+        self.assertEqual(source["qa"]["rerunEffort"], "medium")
+        for raw, expected in (({"rerunEffort": "low"}, "low"), ({"rerunEffort": ""}, ""),
+                              ({"rerunEffort": 3}, None), ("medium", None)):
+            with self.subTest(raw=raw), tempfile.TemporaryDirectory() as folder:
+                profile = Path(folder) / "profile.json"
+                profile.write_text(json.dumps({**source, "qa": raw}))
+                with patch.dict(os.environ, {"ISSUE_DELIVERY_PROFILE": str(profile),
+                                             "ISSUE_DELIVERY_ENV_FILE": "/missing/issue-delivery.env"},
+                                clear=True):
+                    if expected is None:
+                        with self.assertRaisesRegex(Exception, "Profile field qa"):
+                            settings()
+                    else:
+                        self.assertEqual(settings().qa_rerun_effort, expected)
 
     def test_rejects_parent_traversal_in_runtime_paths(self):
         with tempfile.TemporaryDirectory() as raw:

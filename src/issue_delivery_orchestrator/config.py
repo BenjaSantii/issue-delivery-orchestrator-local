@@ -13,6 +13,8 @@ from .errors import OrchestrationError
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_PROFILE = PLUGIN_ROOT / "profiles" / "turboshop.json"
 DEFAULT_CONFIG_HOME = Path.home() / ".config" / "issue-delivery-orchestrator"
+# A partial QA rerun replays a few cases, so it needs less reasoning than the full script.
+DEFAULT_QA_RERUN_EFFORT = "medium"
 
 
 @dataclass(frozen=True)
@@ -48,6 +50,7 @@ class Settings:
     superset_worktree_roots: tuple[str, ...]
     linear_self_assignment_labels: tuple[str, ...] = ()
     project_checks: tuple["ProjectCheck", ...] = ()
+    qa_rerun_effort: str = DEFAULT_QA_RERUN_EFFORT
 
     def public_dict(self) -> dict[str, Any]:
         payload = asdict(self)
@@ -129,6 +132,7 @@ def settings() -> Settings:
         ),
         slicing=_slicing(data.get("slicing")),
         project_checks=_project_checks(data.get("projectChecks")),
+        qa_rerun_effort=_qa_rerun_effort(data.get("qa")),
         linear_comments_enabled=_environment_boolean(
             "LINEAR_COMMENTS_ENABLED",
             default=True,
@@ -208,6 +212,18 @@ def _slicing(raw: Any) -> SlicingSettings:
             else defaults.max_stack_depth
         ),
     )
+
+
+def _qa_rerun_effort(raw: Any) -> str:
+    """Effort of a partial QA rerun; an empty string keeps the full QA's effort."""
+    if raw is None:
+        return DEFAULT_QA_RERUN_EFFORT
+    if not isinstance(raw, dict):
+        raise OrchestrationError("Profile field qa must be an object")
+    value = raw.get("rerunEffort", DEFAULT_QA_RERUN_EFFORT)
+    if not isinstance(value, str):
+        raise OrchestrationError("Profile field qa.rerunEffort must be a string")
+    return value.strip()
 
 
 @dataclass(frozen=True)

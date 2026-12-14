@@ -283,6 +283,9 @@ that pause a run for a split-or-keep decision; the engine never splits on its ow
 TurboShop keeps one PR per issue through 4000 product lines (additions plus deletions).
 Only a larger delta can request a split decision; estimate overruns or multiple app owners alone
 do not trigger one. Tests and generated artifacts do not count toward this threshold.
+`qa.rerunEffort` (default `medium`) is the effort of a partial `qa-session --rerun` without
+`--effort`; the first QA and `--rerun all` keep the spec's `QA Effort`, and an empty string turns
+the default off.
 
 ## Start a run
 

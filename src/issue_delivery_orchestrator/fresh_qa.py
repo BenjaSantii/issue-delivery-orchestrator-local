@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .cloud_launch import _json_output, conductor_cli, stop_reason, workspace_sessions
+from .config import settings
 from .errors import RunBlocked
 from .linear import normalize_linear_markdown
 from .spec_lint import approved_lane
@@ -516,6 +517,22 @@ def caller_configuration(cli: str, session: dict[str, Any]) -> dict[str, str]:
     return resolve_configuration(cli, session.get("model"), session.get("effort"), "Calling chat")
 
 
+def rerun_configuration(host: Any, configuration: dict[str, str], caller: str,
+                        spec: tuple[str | None, str | None], lane: str) -> tuple[dict[str, str], str | None]:
+    """A partial rerun runs at the profile's lower effort when the chosen model takes it."""
+    effort = settings().qa_rerun_effort
+    # A configuration without effort runs as its host decides; keep it rather than add one.
+    if not effort or not configuration.get("effort") or configuration["effort"] == effort:
+        return configuration, None
+    try:
+        lowered, _ = host.configuration(configuration["agent"], configuration["model"], effort,
+                                        caller, spec, lane)
+    except RunBlocked:
+        # The model does not offer that effort: keep the full QA's.
+        return configuration, None
+    return lowered, effort
+
+
 def _brief_path(state: dict[str, Any], brief: Path | None) -> str | None:
     if brief is None:
         return None
@@ -549,6 +566,7 @@ def launch(state: dict[str, Any], workspace: str | None, implementation_session:
     # Earlier QA terminals stay live, so the implementer registered last time is the safe default.
     caller = host.caller(implementation_session or previous.get("implementationSessionId"), exclude)
     stored = state.get("qaConfiguration") or {}
+    explicit_effort = effort
     # An explicit QA model decouples the reviewer's cost from the implementer's.
     if not model and stored.get("model"):
         model, effort = stored["model"], stored.get("effort")
@@ -560,6 +578,11 @@ def launch(state: dict[str, Any], workspace: str | None, implementation_session:
         if len(requested) > 1:
             raise RunBlocked("--rerun all cannot be combined with case IDs")
         requested = []
+    rerun_effort = None
+    # The first QA and --rerun all keep the full effort; a replacement keeps its round's.
+    if not explicit_effort and (requested or (replace and previous.get("rerunRequest"))):
+        configuration, rerun_effort = rerun_configuration(host, configuration, caller, spec,
+                                                          approved_lane(state))
     same_candidate = all(previous.get(key) == value for key, value in pinned.items())
     if replace and not same_candidate:
         raise RunBlocked("--replace only replaces a stopped QA of this same commit; use --rerun")
@@ -600,8 +623,12 @@ def launch(state: dict[str, Any], workspace: str | None, implementation_session:
     entry = register(state, caller, review, host_receipt=host.receipt(), pinned=pinned)
     entry.update({**configuration, "configurationSource": source, "workspaceId": host.workspace,
                   "baseCommit": _base(state, "HEAD")})
-    if requested:
-        entry["rerunRequest"] = requested
+    # A replacement finishes the same round, so a later replacement still knows it was partial.
+    rerun_request = requested or (previous.get("rerunRequest") if replace else None)
+    if rerun_request:
+        entry["rerunRequest"] = rerun_request
+    if rerun_effort:
+        entry["effortSource"] = "qa.rerunEffort"
     if replace:
         entry["replaces"] = previous.get("reviewSessionId")
     if (user_approval or "").strip():
