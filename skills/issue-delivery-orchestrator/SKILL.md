@@ -440,7 +440,10 @@ el reviewer web persistido y conserva los demás gates.
    (`implement-package --ticket <ID> --finding <ruta>`, ver Implement); repetir sólo las
    historias invalidadas con el mismo método.
    Con QA fresco, abrir el nuevo QA con `qa-session --rerun <QA-ID>` por cada caso invalidado
-   (`--rerun all` ante duda o cambios transversales), según fresh-qa.md.
+   (`--rerun all` ante duda o cambios transversales), según fresh-qa.md. Si el spec o los tickets
+   cambiaron, se heredan los PASS cuya fila del QA Script no cambió y se repiten los demás; tras
+   la revisión manual eso exige `--user-approved`. La ronda parcial corre con el esfuerzo
+   `qa.rerunEffort` del perfil (`medium`) salvo `--effort`.
 6. Permitir como máximo cinco ciclos revisión-reparación.
 7. Leer
    [evidence-annotations.md](references/evidence-annotations.md). Conservar en `validation/ui/`

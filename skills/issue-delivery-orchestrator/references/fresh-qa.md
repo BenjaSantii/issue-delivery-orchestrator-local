@@ -38,6 +38,12 @@ caso el comando toma el `defaultEffort` del catálogo, que es el que el chat eje
 El estado registra `configurationSource` (`explicit` o `inherited`). El comando verifica la
 configuración del chat creado y no reutiliza silenciosamente un QA con otro modelo o esfuerzo.
 
+Una reejecución parcial (`--rerun` con IDs, no `all`) sin `--effort` usa el esfuerzo
+`qa.rerunEffort` del perfil, `medium` por defecto, en vez del `QA Effort` del spec o del run; un
+`--replace` de esa ronda lo conserva. La primera corrida y `--rerun all` siguen con el esfuerzo de
+siempre. Si la configuración no lleva esfuerzo o el modelo no ofrece ese nivel, se queda con el
+suyo. El estado lo marca con `effortSource: qa.rerunEffort`.
+
 El comando crea otra sesión en el mismo workspace, sin resume ni historial heredado. Registra
 su ID y fija el commit y los hashes de los artefactos aprobados. Reintentar el comando recupera
 la sesión de ese candidato, sin duplicarla. Un cambio de código o del contrato exige otra sesión.
@@ -95,6 +101,24 @@ Con más de seis casos por ejecutar, el chat de QA coordina: agrupa 3 a 5 casos 
 superficie y los ejecuta con subagentes nuevos, uno a la vez, porque comparten runtime, DB y datos
 sembrados. Él junta los resultados y escribe `qa-results.json` después de cada grupo. Así su
 contexto no acumula las capturas y salidas de todos los casos.
+
+### Arnés y scripts reutilizables
+
+Levantar la app completa por caso (por ejemplo un backend con ts-node) y reescribir los scripts en
+cada ronda se llevó la mayor parte del tiempo de QA medido. El prompt del QA pide:
+
+- para casos `command` o `API` que llaman código de una app, un único arnés de larga vida por app
+  que inicializa el contexto una vez y recibe comandos por stdin o HTTP local, reutilizado entre
+  casos (y entre los subagentes de un QA largo);
+- agrupar los casos que comparten precondición y setup, y restaurar la DB sólo cuando la
+  precondición del caso lo exige;
+- que la proyección antes/después lea sólo las tablas de la query del caso;
+- guardar arnés y scripts en `validation/qa/scripts/` del run.
+
+Si una ronda anterior del mismo run, o el run más reciente del mismo worktree bajo
+`.local-runtime/issue-delivery-orchestrator/`, dejó scripts (en `validation/qa/scripts/` o, en runs
+anteriores, junto a las salidas en `validation/qa/`), el prompt nombra esa carpeta: el QA los
+reutiliza adaptando los IDs de runtime y de datos sembrados, en vez de reescribirlos.
 
 ## En Superset
 
@@ -260,6 +284,11 @@ Para un caso sin DB: `"persistence": {"status": "NOT_APPLICABLE", "reason": "Só
 No se acepta esta excepción en concurrencia ni cuando el guion marca Evidence con DB.
 
 El controlador consume los archivos, publica con `publish-run` y completa el checkpoint.
+Si el spec o los tickets se vuelven a publicar con `publish-linear-block` después del checkpoint
+del Grill, el motor reescribe la copia aprobada del run con el bloque que Linear guardó
+(normalizado) y registra su hash en `publishedArtifacts`. El QA lee siempre el texto publicado; el
+QA ya hecho queda fijado al anterior y su próxima ronda es un `--rerun` que hereda las filas
+iguales.
 Se rechazan resultados del implementador, de otro reviewer, de otro runtime/commit/contrato o
 con estado persistido distinto del esperado. El motor valida el recibo y los artefactos; la
 ejecución real de las queries y la procedencia del contexto nativo se auditan con la sesión del
@@ -284,9 +313,17 @@ python3 <plugin-root>/scripts/issue-delivery <issue> qa-session \
 - El motor archiva el resultado anterior como `validation/qa-results-<commit12>.json` y registra
   en `qaSession.carried` el origen de cada caso heredado. El nuevo QA escribe sólo los casos que
   ejecuta y no toca la evidencia de los heredados.
-- Sólo se reutiliza si el spec y los tickets no cambiaron, el resultado anterior es del QA
-  registrado y su commit, y ese commit sigue siendo ancestro de HEAD. Si no, `qa-session`
-  devuelve BLOCKED y se repite sin `--rerun`.
+- Sólo se reutiliza si el resultado anterior es del QA registrado y su commit, y ese commit sigue
+  siendo ancestro de HEAD. Si no, `qa-session` devuelve BLOCKED y se repite sin `--rerun`.
+- Cambios del spec o los tickets. `qaSession.qaCaseSha256` guarda un hash por fila de la tabla
+  `## QA Script` del spec aprobado. Si el spec o los tickets cambiaron desde el QA anterior (por
+  ejemplo una ronda de review que reescribió el spec sin tocar el guion), se siguen heredando los
+  `PASS` cuya fila no cambió; se reejecutan además los casos nuevos y todo caso cuya fila cambió.
+  Antes de completar la revisión manual basta el `--rerun` explícito; después, la herencia a
+  través del cambio exige `--user-approved`. Cada heredado así lleva `artifactsChanged` (`spec`,
+  `tickets`) en `qaSession.carried`, y el comentario de QA en Linear y GitHub lo indica. Los QA
+  registrados antes de esta versión no guardan esos hashes: con el spec o los tickets cambiados,
+  `qa-session --rerun` bloquea y el QA se repite completo.
 - No pedir con `--rerun` un caso `command` cuyo único paso sea correr tests, typecheck o lint si la
   reparación ya los corrió con la skill `test` sobre el commit nuevo y pasaron: se hereda su PASS.
   Anotar en el handoff qué comando de `test` lo cubre. Sí repetirlo si la reparación no los corrió
@@ -306,8 +343,10 @@ python3 <plugin-root>/scripts/issue-delivery <issue> qa-rebase [--rerun <QA-ID>]
 ```
 
 El motor compara el parche propio de la rama antes y después (`git patch-id` contra su base) y, si
-es idéntico y el spec y los tickets no cambiaron, fija el QA al nuevo HEAD: cada PASS se hereda
-del commit equivalente y el comentario lo indica. Antes, revisar qué cambió entre la base vieja y
+es idéntico, fija el QA al nuevo HEAD: cada PASS se hereda del commit equivalente y el comentario
+lo indica. Si el spec o los tickets cambiaron, aplica la regla de filas de la reejecución parcial:
+los casos cuya fila cambió quedan pendientes y, tras la revisión manual, hace falta
+`--user-approved`. Antes, revisar qué cambió entre la base vieja y
 la nueva (`git diff --stat <base-vieja> <base-nueva>`): si toca la superficie de un caso, pasarlo
 con `--rerun` y ejecutarlo con `qa-session ... --replace`. Si el parche cambió, el comando bloquea
 y el QA corre de nuevo para HEAD. Los runs que registraron el QA antes de esta versión no guardan

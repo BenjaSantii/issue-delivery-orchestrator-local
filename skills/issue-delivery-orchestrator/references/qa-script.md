@@ -89,16 +89,18 @@ Ejecutar todos los casos sobre el SHA final y un Local Runtime registrado, en un
   o `issue-delivery-playwright-review`) y `mobile-web-reviewer` en historias de teléfono. Usar
   el QA ID como scenario ID. Guardar las capturas en `validation/ui/`.
 - **API**: scripts bajo
-  `.local-runtime/issue-delivery-orchestrator/<run-id>/validation/qa/<QA-ID>.mjs` (o `.py`,
-  `.sh`) que autentican como el usuario sembrado del caso y llaman a la API del runtime. Guardar
-  la salida relevante (códigos, cuerpos recortados, lectura final) en
+  `.local-runtime/issue-delivery-orchestrator/<run-id>/validation/qa/scripts/<QA-ID>.mjs` (o
+  `.py`, `.sh`) que autentican como el usuario sembrado del caso y llaman a la API del runtime.
+  Guardar la salida relevante (códigos, cuerpos recortados, lectura final) en
   `validation/qa/<QA-ID>.json` o `.txt`.
 - **Concurrencia**: disparar las operaciones en paralelo de verdad (`Promise.all`, `xargs -P`)
   incluyendo, si aplica, el job o cron que compite. Después leer el estado final por la API o
   con una consulta de solo lectura a la base del runtime, y registrar conteos que demuestren el
   invariante (por ejemplo `reports=1`). Repetir 3 veces; un solo fallo es `FAIL`. Confirmar
   además que el test de carrera de `Regression test` existe en el commit y pasa con `test`.
-- **command**: ejecutar el job, script o consulta indicado y guardar su salida.
+- **command**: ejecutar el job, script o consulta indicado y guardar su salida. Si el caso llama
+  código de una app, usar el arnés de larga vida de esa app en vez de levantarla por caso
+  ("Arnés y scripts reutilizables" en [fresh-qa.md](fresh-qa.md)).
 
 No mutar estado por fuera del flujo del caso para fabricar el resultado. Las salidas no deben
 contener tokens, cookies ni contraseñas: redactarlas. El motor rechaza evidencia con patrones de
