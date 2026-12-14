@@ -1421,8 +1421,11 @@ def publish_qa_results(state: dict[str, Any], results_file: Path) -> dict[str, A
             )
         }
 
+    session = state.get("qaSession") or {}
     state["qa"] = {
         "verifiedCommit": results["verifiedCommit"],
+        # qa-carry keeps the commit, so the checkpoint also compares the contract the comment shows.
+        **{key: session[key] for key in ("specSha256", "ticketsSha256") if session.get(key)},
         "publishedAt": now(),
         "cases": {case["id"]: case["status"] for case in results["cases"]},
         "linear": linear_target,
@@ -1492,8 +1495,12 @@ def _require_published_qa(state: dict[str, Any], results_artifact: str | None) -
     if not results_artifact:
         raise RunBlocked("The approved spec has a QA Script; manual revision requires qa-results")
     results = validate_qa_results(state, Path(state["worktree"]) / results_artifact)
-    published = (state.get("qa") or {}).get("verifiedCommit")
-    if published != results["verifiedCommit"]:
+    published = state.get("qa") or {}
+    session = state.get("qaSession") or {}
+    if published.get("verifiedCommit") != results["verifiedCommit"] or any(
+        published.get(key) and published[key] != session.get(key)
+        for key in ("specSha256", "ticketsSha256")
+    ):
         raise RunBlocked(
             "Publish the QA results for the current commit with publish-qa-results "
             "before completing manual revision"

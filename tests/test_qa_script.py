@@ -397,6 +397,23 @@ class ResultsTests(unittest.TestCase):
         self.state["qa"] = {"verifiedCommit": self.head}
         _require_published_qa(self.state, path)
 
+    def test_checkpoint_requires_the_comment_for_the_current_contract_on_the_same_commit(self):
+        path = self.relative(self.results())
+        self.state["qaSession"] = {"specSha256": "new-spec", "ticketsSha256": "tickets"}
+        self.state["qa"] = {"verifiedCommit": self.head, "specSha256": "old-spec", "ticketsSha256": "tickets"}
+        with self.assertRaisesRegex(RunBlocked, "Publish the QA results"):
+            _require_published_qa(self.state, path)
+        with patch(
+            "issue_delivery_orchestrator.cli._verified_linear",
+            return_value=(FakeLinear(), "env"),
+        ), patch("issue_delivery_orchestrator.cli.save_state"):
+            published = publish_qa_results(
+                {**self.state, "issue": {"identifier": "TS-1"}}, Path(path)
+            )
+        self.assertEqual(published["qa"]["specSha256"], "new-spec")
+        self.state["qa"] = published["qa"]
+        _require_published_qa(self.state, path)
+
     def test_checkpoint_ignores_legacy_specs(self):
         self.write_spec(spec(qa=False))
 
