@@ -75,6 +75,11 @@ def _carry(origin: dict[str, Any], changed: list[str]) -> dict[str, Any]:
     return {**origin, "artifactsChanged": sorted(set(origin.get("artifactsChanged") or []) | set(changed))}
 
 
+def _inherited_pass(inherited: dict[str, Any], qa_id: str) -> bool:
+    # qa-carry also carries a WAIVED case on the same commit; a new commit or base reruns it.
+    return qa_id in inherited and inherited[qa_id].get("status") != "WAIVED"
+
+
 def reuse_plan(state: dict[str, Any], pinned: dict[str, str], requested: list[str],
                user_approval: str | None = None) -> dict[str, Any]:
     """Cases to rerun after a repair and PASS cases carried over from the previous candidate."""
@@ -123,7 +128,7 @@ def reuse_plan(state: dict[str, Any], pinned: dict[str, str], requested: list[st
             rerun.append(qa_id)
         elif statuses.get(qa_id) == "PASS":
             carried[qa_id] = _carry({"verifiedCommit": commit, "results": relative}, changed)
-        elif qa_id not in statuses and qa_id in inherited:
+        elif qa_id not in statuses and _inherited_pass(inherited, qa_id):
             carried[qa_id] = _carry(inherited[qa_id], changed)
         else:
             rerun.append(qa_id)
@@ -194,7 +199,7 @@ def rebase(state: dict[str, Any], *, old_base: str | None = None,
         if keep and statuses.get(qa_id) == "PASS":
             carried[qa_id] = _carry({"verifiedCommit": old, "equivalentCommit": head, "results": relative},
                                     changed)
-        elif keep and qa_id not in statuses and qa_id in inherited:
+        elif keep and qa_id not in statuses and _inherited_pass(inherited, qa_id):
             carried[qa_id] = _carry({**inherited[qa_id], "equivalentCommit": head}, changed)
         else:
             pending.append(qa_id)
@@ -214,6 +219,105 @@ def rebase(state: dict[str, Any], *, old_base: str | None = None,
     save_state(state)
     return {"verifiedCommit": head, "rebasedFrom": old, "carried": sorted(carried), "pending": pending,
             "next": "qa-session --replace to run the pending cases" if pending else "checkpoint"}
+
+
+def carry(state: dict[str, Any], user_approval: str | None = None) -> dict[str, Any]:
+    """Re-pin a finished QA to a changed spec or tickets that left every QA Script row alone."""
+    worktree = Path(state["worktree"])
+    root = run_root(worktree, state["runId"])
+    entry = state.get("qaSession") or {}
+    commit = entry.get("verifiedCommit")
+    if not entry.get("reviewSessionId") or not commit:
+        raise RunBlocked("No QA conversation is registered; run qa-session first")
+    pinned = snapshot(state)
+    head = pinned["verifiedCommit"]
+    if head != commit:
+        raise RunBlocked(f"Code changed since the QA: it verified {commit[:12]} and HEAD is {head[:12]}; "
+                         "after a rebase that kept the patch use qa-rebase, otherwise qa-session --rerun")
+    changed = [key for key in ("spec", "tickets") if entry.get(key + "Sha256") != pinned[key + "Sha256"]]
+    if not changed:
+        return {"status": "unchanged", "verifiedCommit": head,
+                "carried": sorted(entry.get("carried") or {}),
+                "next": "nothing to re-pin: the QA already stands for the approved spec and tickets"}
+    rows = entry.get("qaCaseSha256")
+    if not rows:
+        raise RunBlocked("The QA was registered without per-case hashes, so it cannot tell which QA Script "
+                         "rows changed; rerun every case with qa-session --rerun all")
+    current = root / "validation" / "qa-results.json"
+    try:
+        results = json.loads(current.read_text())
+    except (ValueError, OSError) as error:
+        raise RunBlocked("The QA left no readable results to carry") from error
+    if not isinstance(results, dict) or results.get("reviewSessionId") != entry["reviewSessionId"] or (
+            results.get("verifiedCommit") != commit):
+        raise RunBlocked("The QA results belong to another conversation or commit")
+    current_rows = case_hashes(state)
+    touched = [qa_id for qa_id in current_rows if rows.get(qa_id) != current_rows[qa_id]]
+    if touched:
+        raise RunBlocked(f"The QA Script changed or added {', '.join(touched)}; run qa-session "
+                         + " ".join(f"--rerun {qa_id}" for qa_id in touched)
+                         + " to rerun them and carry the rest")
+    dropped = sorted(set(rows) - set(current_rows))
+    if dropped:
+        raise RunBlocked(f"The QA Script removed {', '.join(dropped)}; qa-carry needs the same cases, "
+                         "so rerun with qa-session --rerun <QA-ID> or --rerun all")
+    statuses = {str(item.get("id")): item.get("status") for item in results.get("cases") or []
+                if isinstance(item, dict)}
+    own = set(statuses)
+    inherited = entry.get("carried") or {}
+    for qa_id in current_rows:
+        if qa_id not in statuses and qa_id in inherited:
+            statuses[qa_id] = inherited[qa_id].get("status") or "PASS"
+    missing = [qa_id for qa_id in current_rows if qa_id not in statuses]
+    if missing:
+        raise RunBlocked(f"The QA has not finished {', '.join(missing)}; wait with qa-wait or finish it "
+                         "with qa-session --replace")
+    open_cases = [f"{qa_id} {statuses[qa_id]}" for qa_id in current_rows
+                  if statuses[qa_id] not in ("PASS", "WAIVED")]
+    if open_cases:
+        raise RunBlocked(f"Only PASS or WAIVED cases carry; {', '.join(open_cases)} must rerun with "
+                         "qa-session --rerun")
+    approval = (user_approval or "").strip()
+    if _manual_revision_completed(state) and not approval:
+        raise RunBlocked("The approved spec or tickets changed after manual revision; carrying the QA "
+                         "without rerunning it needs the user's words with --user-approved")
+    relative = None
+    if own:
+        # The reviewer's own results stay readable for the carried cases; HEAD's file becomes the engine's.
+        archived = root / "validation" / f"qa-results-{commit[:12]}-{entry['reviewSessionId'][:8]}-carry.json"
+        suffix = 1
+        while archived.exists():
+            suffix += 1
+            archived = archived.with_name(
+                f"qa-results-{commit[:12]}-{entry['reviewSessionId'][:8]}-carry{suffix}.json")
+        current.replace(archived)
+        relative = str(archived.resolve().relative_to(worktree.resolve()))
+    carried = {}
+    for qa_id in current_rows:
+        if qa_id in own:
+            origin = {"verifiedCommit": commit, "results": relative}
+            if statuses[qa_id] == "WAIVED":
+                origin["status"] = "WAIVED"
+        else:
+            origin = inherited[qa_id]
+        carried[qa_id] = _carry(origin, changed)
+    record = {"artifactsChanged": changed, "carriedAt": now(),
+              "from": {key: entry.get(key) for key in ("specSha256", "ticketsSha256")}}
+    if approval:
+        record["userApproval"] = approval
+    current.write_text(json.dumps({
+        "qaVersion": 1, "verifiedCommit": head, "runtimeId": results.get("runtimeId"),
+        "reviewSessionId": entry["reviewSessionId"], "verifiedAt": now(),
+        "carriedAcross": {key: record[key] for key in ("artifactsChanged", "userApproval") if key in record},
+        "cases": []}, indent=2) + "\n")
+    entry.update({key: pinned[key] for key in ("specSha256", "ticketsSha256")},
+                 qaCaseSha256=current_rows, carried=carried, rerun=[])
+    if approval:
+        entry["userApproval"] = approval
+    entry.setdefault("specCarries", []).append(record)
+    save_state(state)
+    return {"status": "carried", "verifiedCommit": head, "artifactsChanged": changed,
+            "carried": sorted(carried), "next": "publish-run, then checkpoint"}
 
 
 def replacement_plan(state: dict[str, Any], pinned: dict[str, str]) -> dict[str, Any] | None:

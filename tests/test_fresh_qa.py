@@ -618,6 +618,135 @@ class FreshQATests(unittest.TestCase):
         with self.assertRaisesRegex(RunBlocked, "--rerun"):
             fresh_qa.rebase(self.state)
 
+    def results_file(self):
+        return self.fixture.root / "validation" / "qa-results.json"
+
+    def publish(self):
+        """publish-run as the controller calls it, with Linear faked."""
+        from issue_delivery_orchestrator import cli
+        linear = qa_examples.FakeLinear()
+        with patch.object(cli, "_verified_linear", return_value=(linear, "env")), patch.object(
+                cli, "ui_manifest", return_value=None):
+            result = cli.publish_run(self.state, None)
+        return result, linear.comments[-1][1]
+
+    def checkpoint(self):
+        from issue_delivery_orchestrator.cli import _require_published_qa
+        _require_published_qa(self.state, self.fixture.relative(self.results_file()))
+
+    def test_qa_carry_repins_the_qa_to_a_spec_change_outside_the_qa_script(self):
+        self.qa_round("review", {"QA-001", "QA-002", "QA-003"})
+        self.publish()
+        self.checkpoint()
+        # A small spec republish after the QA, same commit and same rows: ERP-408.
+        self.edit_spec(("## Out of Scope\n\nNone", "## Out of Scope\n\nReportes históricos"))
+        with self.assertRaisesRegex(RunBlocked, "approved artifacts changed"):
+            self.publish()
+        with self.assertRaisesRegex(RunBlocked, "approved artifacts changed"):
+            self.checkpoint()
+        outcome = fresh_qa.carry(self.state)
+        self.assertEqual((outcome["status"], outcome["carried"], outcome["artifactsChanged"]),
+                         ("carried", ["QA-001", "QA-002", "QA-003"], ["spec"]))
+        entry = self.state["qaSession"]
+        self.assertEqual(entry["specSha256"], fresh_qa.snapshot(self.state)["specSha256"])
+        self.assertEqual(entry["carried"]["QA-001"]["artifactsChanged"], ["spec"])
+        self.assertEqual(entry["specCarries"][0]["artifactsChanged"], ["spec"])
+        self.assertNotIn("userApproval", entry["specCarries"][0])
+        # The checkpoint still sees the comment published for the old spec.
+        with self.assertRaisesRegex(RunBlocked, "Publish the QA results"):
+            self.checkpoint()
+        result, body = self.publish()
+        self.assertEqual(result["qa"], {"QA-001": "PASS", "QA-002": "PASS", "QA-003": "PASS"})
+        self.checkpoint()
+        validated = validate_qa_results(self.state, self.results_file())
+        self.assertTrue(all(case["carried"] and case["verifiedCommit"] == self.fixture.head
+                            for case in validated["cases"]))
+        self.assertEqual(validated["cases"][2]["persistence"]["status"], "VERIFIED")
+        for text in ("QA heredado sin repetirse: el cambio de spec aprobados",
+                     "verificados en este mismo commit", "pese al cambio de spec"):
+            self.assertIn(text, body)
+        self.assertNotIn("autorizó el usuario", body)
+
+    def test_qa_carry_is_idempotent_when_the_contract_did_not_change(self):
+        self.qa_round("review", {"QA-001", "QA-002", "QA-003"})
+        before = self.results_file().read_text()
+        self.assertEqual(fresh_qa.carry(self.state)["status"], "unchanged")
+        self.assertEqual(self.results_file().read_text(), before)
+        self.assertNotIn("specCarries", self.state["qaSession"])
+        self.edit_spec(("## Out of Scope\n\nNone", "## Out of Scope\n\nReportes históricos"))
+        (self.fixture.worktree / self.state["artifacts"]["tickets"]).write_text("reworded tickets")
+        self.assertEqual(fresh_qa.carry(self.state)["artifactsChanged"], ["spec", "tickets"])
+        carried = self.results_file().read_text()
+        again = fresh_qa.carry(self.state)
+        self.assertEqual((again["status"], again["carried"]), ("unchanged", ["QA-001", "QA-002", "QA-003"]))
+        self.assertEqual(self.results_file().read_text(), carried)
+        self.assertEqual(len(self.state["qaSession"]["specCarries"]), 1)
+
+    def assert_carry_blocked(self, pattern, **options):
+        entry = json.loads(json.dumps(self.state["qaSession"]))
+        results = self.results_file().read_text()
+        with self.assertRaisesRegex(RunBlocked, pattern):
+            fresh_qa.carry(self.state, **options)
+        self.assertEqual((self.state["qaSession"], self.results_file().read_text()), (entry, results))
+
+    def test_qa_carry_refuses_a_changed_row_or_a_new_case(self):
+        self.qa_round("review", {"QA-001", "QA-002", "QA-003"})
+        self.edit_spec(("| 200 con paradas |", "| 200 con paradas ordenadas |"))
+        self.assert_carry_blocked(r"changed or added QA-002; run qa-session --rerun QA-002 ")
+        self.edit_spec(("| 200 con paradas ordenadas |", "| 200 con paradas |"),
+                       (f"`{qa_examples.RACE_TEST}` |\n", f"`{qa_examples.RACE_TEST}` |\n"
+                        "| QA-004 | edge-case | US-002 | API | GET de una ruta vacía | 200 sin paradas | Salida | — |\n"))
+        self.assert_carry_blocked(r"changed or added QA-004; run qa-session --rerun QA-004 ")
+
+    def test_qa_carry_refuses_another_commit_or_a_qa_without_row_hashes(self):
+        self.qa_round("review", {"QA-001", "QA-002", "QA-003"})
+        self.edit_spec(("## Out of Scope\n\nNone", "## Out of Scope\n\nReportes históricos"))
+        self.state["qaSession"].pop("qaCaseSha256")
+        self.assert_carry_blocked("without per-case hashes")
+        self.state["qaSession"]["qaCaseSha256"] = fresh_qa.case_hashes(self.state)
+        self.repair("fix-1")
+        self.assert_carry_blocked("Code changed since the QA.*qa-rebase.*qa-session --rerun")
+
+    def test_qa_carry_needs_a_finished_qa_with_only_pass_or_waived_cases(self):
+        self.qa_round("review", {"QA-001", "QA-002"})
+        self.edit_spec(("## Out of Scope\n\nNone", "## Out of Scope\n\nReportes históricos"))
+        self.assert_carry_blocked("has not finished QA-003")
+        self.qa_round("review", {"QA-001", "QA-002", "QA-003"}, failing={"QA-003"})
+        self.assert_carry_blocked("QA-003 FAIL must rerun with qa-session --rerun")
+        self.qa_round("other-chat", {"QA-001", "QA-002", "QA-003"})
+        self.assert_carry_blocked("another conversation or commit")
+
+        # A waived case carries on the same commit, with the user's waiver still attached.
+        path = self.qa_round("review", {"QA-001", "QA-002", "QA-003"})
+        data = json.loads(path.read_text())
+        data["cases"][1].update(status="WAIVED", waiver={"reason": "ERP caído",
+                                                          "userInstruction": "sáltalo, lo veo yo"})
+        path.write_text(json.dumps(data))
+        self.assertEqual(fresh_qa.carry(self.state)["carried"], ["QA-001", "QA-002", "QA-003"])
+        validated = validate_qa_results(self.state, path)
+        self.assertEqual({case["id"]: case["status"] for case in validated["cases"]},
+                         {"QA-001": "PASS", "QA-002": "WAIVED", "QA-003": "PASS"})
+        self.assertEqual(validated["cases"][1]["waiver"]["userInstruction"], "sáltalo, lo veo yo")
+        # Code that changes afterwards reruns the waived case instead of inheriting it.
+        self.repair("fix-1")
+        self.assertEqual(self.rerun("QA-001")["rerun"], ["QA-001", "QA-002"])
+
+    def test_qa_carry_after_manual_revision_needs_and_records_the_users_words(self):
+        self.qa_round("review", {"QA-001", "QA-002", "QA-003"})
+        self.state["phases"] = [{"phase": "manual-revision", "status": "completed"}]
+        self.state["currentPhase"] = "review-convergence"
+        self.edit_spec(("## Out of Scope\n\nNone", "## Out of Scope\n\nReportes históricos"))
+        self.assert_carry_blocked("after manual revision.*--user-approved")
+        self.assert_carry_blocked("after manual revision.*--user-approved", user_approval="  ")
+        outcome = fresh_qa.carry(self.state, user_approval="sí, no repitas el QA")
+        self.assertEqual(outcome["status"], "carried")
+        entry = self.state["qaSession"]
+        self.assertEqual((entry["userApproval"], entry["specCarries"][0]["userApproval"]),
+                         ("sí, no repitas el QA", "sí, no repitas el QA"))
+        _, body = self.publish()
+        self.assertIn("lo autorizó el usuario: «sí, no repitas el QA»", body)
+        self.checkpoint()
+
     def test_qa_after_manual_revision_needs_the_users_round(self):
         self.qa_round("review", {"QA-001", "QA-002", "QA-003"})
         self.repair("blocker-fix")

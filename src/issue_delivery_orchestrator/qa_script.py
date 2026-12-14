@@ -291,6 +291,8 @@ def validate_qa_results(state: dict[str, Any], results_path: Path) -> dict[str, 
         "verifiedAt": results.get("verifiedAt"),
         "reviewSessionId": results.get("reviewSessionId"),
         "qaMode": results.get("qaMode"),
+        **({"carriedAcross": results["carriedAcross"]}
+           if isinstance(results.get("carriedAcross"), dict) else {}),
         "cases": normalized,
     }
 
@@ -321,7 +323,9 @@ def _carried_cases(
                 f"{qa_id} inherited results reference unregistered runtime {archived.get('runtimeId')}")
         item = next((case for case in archived.get("cases") or []
                      if isinstance(case, dict) and case.get("id") == qa_id), None)
-        if not item or item.get("status") != "PASS":
+        # qa-carry keeps a WAIVED case on the same commit; every other inheritance is a PASS.
+        allowed = {"PASS", "WAIVED"} if origin.get("status") == "WAIVED" else {"PASS"}
+        if not item or item.get("status") not in allowed:
             raise OrchestrationError(f"{qa_id} has no inherited PASS in {relative}")
         found[qa_id] = (item, archived["runtimeId"], commit)
     return found
@@ -379,13 +383,23 @@ def _qa_summary(run_id: str, results: dict[str, Any]) -> list[str]:
             f"| {case['id']} | {case['type']} | {case['surface']} | {case['covers']} "
             f"| {icon} {case['status']} | {summary} |"
         )
-    carried = [case["id"] for case in results["cases"] if case.get("carried")]
-    reuse = ["", f"Casos heredados sin reejecutar, verificados en un commit anterior: "
-                 f"{', '.join(carried)}"] if carried else []
+    carried = [case for case in results["cases"] if case.get("carried")]
+    # A spec-only change carries cases verified on this very commit.
+    where = ("en un commit anterior" if any(case["verifiedCommit"] != results["verifiedCommit"]
+                                            for case in carried) else "en este mismo commit")
+    reuse = ["", f"Casos heredados sin reejecutar, verificados {where}: "
+                 f"{', '.join(case['id'] for case in carried)}"] if carried else []
     across = [case["id"] for case in results["cases"] if case.get("artifactsChanged")]
     if across:
         reuse += ["", "Heredados pese a un cambio del spec o los tickets aprobados, porque su fila del "
                       f"QA Script no cambió: {', '.join(across)}"]
+    spec_carry = results.get("carriedAcross")
+    if spec_carry:
+        approval = spec_carry.get("userApproval")
+        reuse += ["", "QA heredado sin repetirse: el cambio de "
+                      f"{' y '.join(spec_carry.get('artifactsChanged') or ['spec'])} aprobados no tocó ninguna "
+                      "fila del QA Script ni el commit verificado"
+                      + (f"; lo autorizó el usuario: «{approval}»" if approval else "") + "."]
     return [
         f"### {qa_comment_marker(run_id)}",
         "",
