@@ -18,6 +18,9 @@ from .util import ensure_within, run
 
 # Above this many cases the reviewer delegates groups to fresh subagents to keep its context small.
 QA_GROUP_THRESHOLD = 6
+QA_SCRIPTS = Path("validation") / "qa" / "scripts"
+# Runs before QA_SCRIPTS left their scripts next to the outputs in validation/qa.
+SCRIPT_SUFFIXES = {".mjs", ".js", ".cjs", ".ts", ".py", ".sh", ".sql"}
 
 
 def snapshot(state: dict[str, Any]) -> dict[str, str]:
@@ -350,6 +353,24 @@ def resume(state: dict[str, Any], note: Path | None = None) -> dict[str, Any]:
     return {"reviewSessionId": review, "resumed": True, "resumes": len(entry["resumedAt"])}
 
 
+def _scripts(root: Path) -> Path | None:
+    for folder in (root / QA_SCRIPTS, root / QA_SCRIPTS.parent):
+        if folder.is_dir() and any(path.suffix in SCRIPT_SUFFIXES for path in folder.iterdir()):
+            return folder
+    return None
+
+
+def previous_scripts(state: dict[str, Any]) -> Path | None:
+    """QA scripts an earlier round of this run, or the newest other run of the worktree, left behind."""
+    root = run_root(Path(state["worktree"]), state["runId"])
+    own = _scripts(root)
+    if own or not root.parent.is_dir():
+        return own
+    # Run IDs start with their creation stamp, so the newest sorts last.
+    others = sorted((path for path in root.parent.iterdir() if path.is_dir() and path != root), reverse=True)
+    return next((folder for folder in map(_scripts, others) if folder), None)
+
+
 def qa_prompt(state: dict[str, Any], pinned: dict[str, str], urls: list[str],
               plan: dict[str, Any] | None = None, brief: str | None = None,
               host: str = "conductor") -> str:
@@ -384,9 +405,21 @@ def qa_prompt(state: dict[str, Any], pinned: dict[str, str], urls: list[str],
         "subagent_type general-purpose, sin model; Codex: spawn_agent con fork_turns=\"none\"), "
         "UNO A LA VEZ y nunca en paralelo, porque comparten runtime, DB y datos sembrados. Dale el "
         "spec, el brief, la skill de revisión, sus casos, runtime, URLs, SHA y las rutas de "
-        "evidencia; que devuelva por caso estado, resumen, capturas, salidas y persistencia. Tú no "
+        "evidencia y del arnés; que devuelva por caso estado, resumen, capturas, salidas y persistencia. Tú no "
         "ejecutas los casos: juntas los resultados y escribes qa-results.json tras cada grupo.\n"
         if pending > QA_GROUP_THRESHOLD else "")
+    previous = previous_scripts(state)
+    # Booting the app per case and rewriting scripts every round took most of a measured QA's time.
+    harness = (
+        "Casos command/API que llaman código de una app: arma un único arnés de larga vida por app "
+        "que inicializa el contexto una vez (módulos, conexiones, DI) y recibe comandos por stdin o "
+        "HTTP local, y reutilízalo en todos los casos en vez de levantar la app en cada uno (por "
+        "ejemplo con ts-node). Agrupa los casos que comparten precondición y setup, y restaura la DB "
+        "sólo cuando la precondición del caso lo exige. La proyección antes/después lee sólo las "
+        f"tablas de la query del caso. Guarda arnés y scripts en {root / QA_SCRIPTS}/." + (
+            f" Una corrida anterior de este worktree dejó scripts en {previous}: reutilízalos (cópialos "
+            "aquí si son de otro run) adaptando los IDs de runtime y de datos sembrados, en vez de "
+            "reescribirlos.\n" if previous else "\n"))
     if plan and plan["carried"]:
         carried = ", ".join(f"{qa_id} ({item['verifiedCommit'][:12]})"
                             for qa_id, item in sorted(plan["carried"].items()))
@@ -414,7 +447,7 @@ def qa_prompt(state: dict[str, Any], pinned: dict[str, str], urls: list[str],
         "scripts imprimen sólo un resumen corto por assertion (resultado, URL y ruta de la "
         "captura o salida); el DOM, la consola y las respuestas completas van a archivos bajo "
         "validation/, que lees sólo si una assertion falla.\n"
-        f"{groups}{scope}UI con la skill de revisión del modo y "
+        f"{harness}{groups}{scope}UI con la skill de revisión del modo y "
         "mobile-web-reviewer para teléfono; API/concurrencia con scripts contra el runtime. "
         f"{surface}Registra límites del SO como notas no bloqueantes, sin decir "
         "que validaste nativo. Reutiliza el flag local E2E existente para vendedor si aplica. "

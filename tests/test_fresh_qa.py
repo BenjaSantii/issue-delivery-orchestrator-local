@@ -488,6 +488,30 @@ class FreshQATests(unittest.TestCase):
         self.assertIn("subagente nuevo", prompt)
         self.assertIn("UNO A LA VEZ", prompt)
 
+    def test_prompt_asks_for_one_reusable_harness_and_points_at_previous_scripts(self):
+        from issue_delivery_orchestrator.state import run_root
+        pinned = fresh_qa.snapshot(self.state)
+        prompt = fresh_qa.qa_prompt(self.state, pinned, ["http://localhost:3000"])
+        for text in ("único arnés de larga vida por app", "stdin o HTTP local",
+                     "comparten precondición y setup", "sólo las tablas de la query del caso",
+                     f"{self.fixture.root}/validation/qa/scripts/"):
+            self.assertIn(text, prompt)
+        self.assertNotIn("Una corrida anterior", prompt)
+        # Older runs of the same worktree: the newest one with scripts wins, old layout included.
+        for run_id, relative in (("20260101-old", "validation/qa/QA-001.mjs"),
+                                 ("20260102-new", "validation/qa/scripts/harness.mjs")):
+            script = run_root(self.fixture.worktree, run_id) / relative
+            script.parent.mkdir(parents=True)
+            script.write_text("// harness")
+        newest = run_root(self.fixture.worktree, "20260102-new") / "validation" / "qa" / "scripts"
+        prompt = fresh_qa.qa_prompt(self.state, pinned, ["http://localhost:3000"])
+        self.assertIn(f"Una corrida anterior de este worktree dejó scripts en {newest}", prompt)
+        # A previous round of this same run is closer than any other run.
+        own = self.fixture.root / "validation" / "qa" / "scripts" / "harness.mjs"
+        own.parent.mkdir()
+        own.write_text("// harness")
+        self.assertEqual(fresh_qa.previous_scripts(self.state), own.parent)
+
     def rebased_branch(self, *, change_patch=False):
         """QA passes on a feature commit, then the branch is rebased onto a moved base."""
         worktree, git = self.fixture.worktree, qa_examples.git
