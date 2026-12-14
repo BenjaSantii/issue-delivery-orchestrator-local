@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -68,6 +69,7 @@ from .linear import (
     extract_marker_block,
     linear_markdown_equivalent,
     normalize_issue_identifier,
+    normalize_linear_markdown,
     upsert_marker_block,
 )
 from .review import (
@@ -1344,6 +1346,7 @@ def publish_linear_block(
     )
     if not linear_markdown_equivalent(body, verified_body):
         raise OrchestrationError(f"Linear {block} block verification failed")
+    artifact = _sync_approved_artifact(state, block, verified_body)
     if configuration.linear_comments_enabled:
         linear.post_comment(
             issue.id,
@@ -1354,7 +1357,25 @@ def publish_linear_block(
         "block": block,
         "commentsEnabled": configuration.linear_comments_enabled,
         "updated": True,
+        "artifact": artifact,
     }
+
+
+def _sync_approved_artifact(state: dict[str, Any], block: str, published: str) -> dict[str, Any] | None:
+    """Keep the pinned copy QA reads equal to the block Linear now holds, not the text sent to it."""
+    relative = (state.get("artifacts") or {}).get(block)
+    if not relative:
+        return None
+    worktree = Path(state["worktree"])
+    path = ensure_within(worktree / relative, run_root(worktree, state["runId"]))
+    rewritten = not path.is_file() or not linear_markdown_equivalent(path.read_text(), published)
+    if rewritten:
+        path.write_text(normalize_linear_markdown(published) + "\n")
+    record = {"path": relative, "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+              "syncedAt": now(), "rewritten": rewritten}
+    state.setdefault("publishedArtifacts", {})[block] = record
+    save_state(state)
+    return record
 
 
 def publish_qa_results(state: dict[str, Any], results_file: Path) -> dict[str, Any]:

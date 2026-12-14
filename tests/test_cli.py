@@ -1,3 +1,4 @@
+import hashlib
 import os
 import tempfile
 import unittest
@@ -188,6 +189,7 @@ class CliModeTests(unittest.TestCase):
 
         self.assertTrue(result["updated"])
         self.assertFalse(result["commentsEnabled"])
+        self.assertIsNone(result["artifact"])
         self.assertIn("# Approved spec", linear.description)
         self.assertIn("loop:tickets:start", linear.description)
         self.assertEqual(linear.comments, 0)
@@ -285,6 +287,60 @@ class CliModeTests(unittest.TestCase):
 
         self.assertTrue(result["updated"])
         self.assertFalse(result["commentsEnabled"])
+
+    def test_publishing_rewrites_the_approved_artifact_with_the_block_linear_holds(self):
+        from issue_delivery_orchestrator.state import run_root
+
+        with tempfile.TemporaryDirectory() as raw, patch.dict(
+            os.environ, {"ISSUE_DELIVERY_CONFIG_HOME": raw}
+        ):
+            worktree = Path(raw)
+            root = run_root(worktree, "run-1")
+            (root / "planning").mkdir(parents=True)
+            pinned = {"spec": root / "planning" / "spec.md", "tickets": root / "planning" / "tickets.md"}
+            pinned["spec"].write_text("# Approved spec\n\nOld text\n" + VALID_SPEC_TAIL)
+            pinned["tickets"].write_text("Ticket ID: TICKET-001\n- Old step\n")
+            bodies = {
+                "spec": "# Approved spec\n\nScope:\n- Review round text\n" + VALID_SPEC_TAIL,
+                "tickets": "Ticket ID: TICKET-001\n- New step\n",
+            }
+
+            class Linear:
+                description = "Keep"
+
+                def issue(self, _identifier):
+                    return SimpleNamespace(id="issue-id", identifier="SFW-1", description=self.description)
+
+                def update_description(self, _issue_id, description):
+                    # Linear stores its own list markers and table separators.
+                    self.description = description.replace("\n- ", "\n* ").replace("| --- |", "|:-----|")
+
+            linear = Linear()
+            state = {"runId": "run-1", "worktree": str(worktree), "issue": {"identifier": "SFW-1"},
+                     "artifacts": {key: str(path.relative_to(worktree)) for key, path in pinned.items()}}
+            configuration = SimpleNamespace(linear_marker_prefix="loop", linear_comments_enabled=False)
+            with (
+                patch("issue_delivery_orchestrator.cli._verified_linear", return_value=(linear, "keychain")),
+                patch("issue_delivery_orchestrator.cli.settings", return_value=configuration),
+            ):
+                results = {}
+                for block, text in bodies.items():
+                    body = root / f"{block}-body.md"
+                    body.write_text(text)
+                    results[block] = publish_linear_block(state, block, body)
+                # Publishing the same text again leaves the pinned copy untouched.
+                again = publish_linear_block(state, "tickets", root / "tickets-body.md")
+
+            for block, path in pinned.items():
+                with self.subTest(block=block):
+                    written = path.read_text()
+                    self.assertNotIn("Old", written)
+                    self.assertIn("- New step" if block == "tickets" else "- Review round text", written)
+                    self.assertNotIn("|:-----|", written)
+                    self.assertTrue(results[block]["artifact"]["rewritten"])
+                    self.assertEqual(state["publishedArtifacts"][block]["sha256"],
+                                     hashlib.sha256(path.read_bytes()).hexdigest())
+            self.assertFalse(again["artifact"]["rewritten"])
 
     def test_codex_mode_does_not_adopt_superset_environment(self):
         with patch.dict(os.environ, {"SUPERSET_WORKSPACE_PATH": "/tmp/superset"}):
