@@ -288,7 +288,8 @@ Si el spec o los tickets se vuelven a publicar con `publish-linear-block` despu�
 del Grill, el motor reescribe la copia aprobada del run con el bloque que Linear guardó
 (normalizado) y registra su hash en `publishedArtifacts`. El QA lee siempre el texto publicado; el
 QA ya hecho queda fijado al anterior y su próxima ronda es un `--rerun` que hereda las filas
-iguales.
+iguales; si el commit no cambió y ninguna fila del QA Script cambió, `qa-carry` lo vuelve a fijar
+sin correr QA ("Tras un cambio del spec sin cambio de código").
 Se rechazan resultados del implementador, de otro reviewer, de otro runtime/commit/contrato o
 con estado persistido distinto del esperado. El motor valida el recibo y los artefactos; la
 ejecución real de las queries y la procedencia del contexto nativo se auditan con la sesión del
@@ -323,7 +324,8 @@ python3 <plugin-root>/scripts/issue-delivery <issue> qa-session \
   través del cambio exige `--user-approved`. Cada heredado así lleva `artifactsChanged` (`spec`,
   `tickets`) en `qaSession.carried`, y el comentario de QA en Linear y GitHub lo indica. Los QA
   registrados antes de esta versión no guardan esos hashes: con el spec o los tickets cambiados,
-  `qa-session --rerun` bloquea y el QA se repite completo.
+  `qa-session --rerun` bloquea y el QA se repite completo. Si además el commit es el mismo y
+  ninguna fila cambió, no hay caso que repetir: usar `qa-carry` (sección siguiente).
 - No pedir con `--rerun` un caso `command` cuyo único paso sea correr tests, typecheck o lint si la
   reparación ya los corrió con la skill `test` sobre el commit nuevo y pasaron: se hereda su PASS.
   Anotar en el handoff qué comando de `test` lo cubre. Sí repetirlo si la reparación no los corrió
@@ -332,6 +334,46 @@ python3 <plugin-root>/scripts/issue-delivery <issue> qa-session \
   cambios transversales (layout, navegación, datos sembrados) siempre usan `all`.
 - El checkpoint valida los heredados contra su archivo archivado (capturas, salidas y
   persistencia) y el comentario de Linear indica qué casos se heredaron y de qué commit.
+
+## Tras un cambio del spec sin cambio de código
+
+Cuando un cambio pequeño del spec o los tickets aprobados (por ejemplo una ronda de review que
+reescribe prosa y se republica con `publish-linear-block`) no toca ninguna fila del QA Script ni
+el código, no hay casos que repetir y `qa-session --rerun` no aplica. Con el QA terminado:
+
+```bash
+python3 <plugin-root>/scripts/issue-delivery <issue> qa-carry [--user-approved "<palabras del usuario>"]
+```
+
+No lanza ningún reviewer: igual que `qa-rebase`, archiva el resultado del QA como
+`validation/qa-results-<commit12>-<sesión8>-carry.json`, escribe el `qa-results.json` de HEAD con
+todos los casos heredados y fija el QA al spec, los tickets y los hashes de fila actuales. Exige:
+
+- un QA registrado y terminado, con resultados del reviewer registrado;
+- HEAD igual al commit verificado. Si el commit cambió, bloquea: tras un rebase con el mismo parche
+  usar `qa-rebase`, si no `qa-session --rerun`;
+- hashes por caso (`qaCaseSha256`); los QA registrados antes de la 1.10.0 bloquean y se repiten con
+  `qa-session --rerun all`;
+- todas las filas del QA Script con el mismo hash y el mismo conjunto de casos. Si cambió una fila
+  o hay un caso nuevo, bloquea con esos casos y remite a `qa-session --rerun <casos>`, que hereda
+  el resto; si se eliminó un caso, también bloquea;
+- todos los casos en `PASS` o `WAIVED`. Un `WAIVED` se hereda con la excepción del usuario sólo en
+  el mismo commit: una reparación o un rebase posterior lo reejecuta.
+
+Si la revisión manual ya se completó, exige `--user-approved` con las palabras del usuario y las
+guarda. Si el spec y los tickets no cambiaron respecto de lo fijado, responde `unchanged` sin
+tocar nada. `qaSession.specCarries` registra cada herencia (artefactos cambiados, hashes
+anteriores, hora y autorización) y los comentarios de QA en Linear y GitHub dicen que el QA se
+heredó sin repetirse tras el cambio, con las palabras del usuario cuando las hay. Después correr
+`publish-run` y el checkpoint: el checkpoint exige el comentario publicado para el spec y los
+tickets actuales, no sólo para el commit.
+
+Usarlo sólo cuando el cambio no altera lo que el QA verificó (prosa, alcance fuera del guion,
+tickets reformulados). El motor compara sólo las filas de la tabla `## QA Script`: el riesgo de que
+un cambio fuera de la tabla invalide un caso no lo detecta nadie más. Ese riesgo lo asume el
+usuario con su autorización: tras la revisión manual el motor exige sus palabras, y antes el
+controlador sólo lo usa si el cambio claramente no toca lo verificado. Ante duda, preguntar al
+usuario y usar `qa-session --rerun` con los casos afectados.
 
 ## Tras un rebase o restack
 
@@ -358,5 +400,6 @@ Una vez completada la revisión manual, el QA no se repite por blockers de revie
 omite republicar un QA de un commit anterior y la validación de la PR dice en qué commit se verificó.
 En las fases `pr-creation` y `review-convergence`, `qa-session` bloquea salvo que el usuario autorice una
 ronda: pasar sus palabras con `--user-approved` y sólo los casos que el cambio puede afectar con
-`--rerun`. Un `qa-rebase` tras un restack no ejecuta QA y no necesita autorización.
+`--rerun`. Un `qa-rebase` tras un restack no ejecuta QA y no necesita autorización; un `qa-carry`
+tras un cambio del spec tampoco ejecuta QA, pero sí exige `--user-approved`.
 

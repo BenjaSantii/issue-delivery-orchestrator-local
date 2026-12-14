@@ -443,7 +443,12 @@ el reviewer web persistido y conserva los demás gates.
    (`--rerun all` ante duda o cambios transversales), según fresh-qa.md. Si el spec o los tickets
    cambiaron, se heredan los PASS cuya fila del QA Script no cambió y se repiten los demás; tras
    la revisión manual eso exige `--user-approved`. La ronda parcial corre con el esfuerzo
-   `qa.rerunEffort` del perfil (`medium`) salvo `--effort`.
+   `qa.rerunEffort` del perfil (`medium`) salvo `--effort`. Si el spec o los tickets cambiaron
+   pero no el commit ni ninguna fila del QA Script, usar `qa-carry` en vez de `--rerun`: fija el
+   QA terminado (todo `PASS` o `WAIVED`) al spec actual sin correr QA y bloquea si una fila cambió
+   o hay casos nuevos; tras la revisión manual exige `--user-approved`. El motor sólo mira las
+   filas: el riesgo de un cambio fuera de la tabla lo asume el usuario con esa autorización
+   ("Tras un cambio del spec sin cambio de código" en fresh-qa.md).
 6. Permitir como máximo cinco ciclos revisión-reparación.
 7. Leer
    [evidence-annotations.md](references/evidence-annotations.md). Conservar en `validation/ui/`
