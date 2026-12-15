@@ -53,6 +53,15 @@ class CliModeTests(unittest.TestCase):
                 parsed = parser().parse_args(arguments + ["--assignee", assignee])
                 self.assertEqual(parsed.assignee, assignee)
 
+    def test_cloud_launch_takes_either_grill_lane_but_not_both(self):
+        from issue_delivery_orchestrator.cli import parser
+
+        parsed = parser().parse_args(["LOG-1", "cloud-launch", "--grill"])
+        self.assertTrue(parsed.grill)
+        self.assertFalse(parsed.express)
+        with self.assertRaises(SystemExit), patch("sys.stderr"):
+            parser().parse_args(["LOG-1", "cloud-launch", "--grill", "--express"])
+
     def test_reads_linear_issue_and_comments_with_personal_client(self):
         issue = LinearIssue(
             id="issue-id",

@@ -190,10 +190,16 @@ def parser() -> argparse.ArgumentParser:
     cloud.add_argument("--agent", default="claude", choices=("claude", "codex"))
     cloud.add_argument("--model", help="Model for the Conductor sessions (default per agent)")
     cloud.add_argument("--conductor-project", help="Conductor project ID")
-    cloud.add_argument(
+    grill_lane = cloud.add_mutually_exclusive_group()
+    grill_lane.add_argument(
         "--express",
         action="store_true",
         help="Without approved spec and tickets, run the express Grill in the Conductor chat",
+    )
+    grill_lane.add_argument(
+        "--grill",
+        action="store_true",
+        help="Without approved spec and tickets, run the normal Grill in the Conductor chat",
     )
     cloud.add_argument(
         "--confirm",
@@ -960,7 +966,7 @@ def cloud_launch(args: argparse.Namespace) -> dict[str, Any]:
     repository = _repository(configuration.repository, None)
     linear, credential_source = _verified_linear()
     readiness = delivery_readiness(linear, args.issue, configuration.linear_marker_prefix)
-    if readiness["problems"] and not args.express:
+    if readiness["problems"] and not (args.express or args.grill):
         raise RunBlocked("; ".join(readiness["problems"]))
     grill = needs_grill(readiness)
     if not args.stack_parent:
@@ -982,6 +988,7 @@ def cloud_launch(args: argparse.Namespace) -> dict[str, Any]:
         qa_effort=args.qa_effort,
         implement_model=args.implement_model,
         grill=grill,
+        express=not args.grill,
     )
     plan = {
         "credentialSource": credential_source,

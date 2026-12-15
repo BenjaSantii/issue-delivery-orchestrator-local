@@ -461,7 +461,10 @@ python3 scripts/issue-delivery LOG-123 --base test cloud-launch --toolbox-profil
 ```
 
 The first command checks the issue (approved `Spec ID` and `Ticket ID` blocks, state, open
-blockers, stack parent) and prints the plan without creating anything. `--confirm` creates the
+blockers, stack parent) and prints the plan without creating anything. An issue without spec and
+tickets can still launch and start at the Grill in the Conductor chat: `--express` runs the express
+Grill for a small issue, and `--grill` runs the normal Grill with `issue-delivery-grill`, one
+question at a time. The two flags are mutually exclusive. `--confirm` creates the
 workspace with a bootstrap session that waits for setup, installs or checks the toolbox and replies
 `IDO-BOOTSTRAP READY`. The launcher polls that transcript and then starts a separate delivery
 session, because plugins only load when an agent process starts. After a timeout, resume with

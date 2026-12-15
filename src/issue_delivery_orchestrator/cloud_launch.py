@@ -199,6 +199,7 @@ def build_launch(
     qa_effort: str | None = None,
     implement_model: str | None = None,
     grill: bool = False,
+    express: bool = True,
 ) -> dict[str, Any]:
     if agent not in AGENTS:
         raise OrchestrationError(f"Unsupported Conductor agent {agent}; use {', '.join(AGENTS)}")
@@ -219,7 +220,7 @@ def build_launch(
     # Workers inherit the principal's model unless the launch names one: the fresh context, not a
     # cheaper model, is what keeps implementation affordable.
     message = launch_message(readiness, base=base, stack_parent=stack_parent, qa=qa,
-                             implement_model=implement_model, grill=grill)
+                             implement_model=implement_model, grill=grill, express=express)
     name = f"[{readiness['identifier']}] {readiness['title']}"
     arguments = [
         "workspace",
@@ -297,6 +298,7 @@ def launch_message(
     qa: dict[str, str] | None = None,
     implement_model: str | None = None,
     grill: bool = False,
+    express: bool = True,
 ) -> str:
     identifier = readiness["identifier"]
     flags = f"--mode conductor --stack-parent {stack_parent}" if stack_parent else (
@@ -306,7 +308,17 @@ def launch_message(
     if qa:
         flags += f" --qa-model {qa['model']}" + (f" --qa-effort {qa['effort']}" if qa["effort"] else "")
     command = f"`{flags}`"
-    if grill:
+    if grill and not express:
+        approval = (
+            "3. La issue no tiene spec ni tickets aprobados y el usuario pidió hacer el Grill "
+            "normal en Conductor, no la vía express: no uses `Lane: express` ni "
+            "`express-lane.md`. Haz en este chat el Grill con `issue-delivery-grill`, una pregunta "
+            "a la vez, partiendo de la descripción de la issue. Espera cada respuesta del usuario "
+            "en este chat. Publica el spec aprobado con `issue-delivery-spec-publisher`; después "
+            "corta los tickets con `issue-delivery-ticket-publisher`, pide su aprobación y "
+            "publícalos. Con spec y tickets aprobados, continúa a Implement.\n"
+        )
+    elif grill:
         approval = (
             "3. La issue no tiene spec ni tickets aprobados y el usuario pidió la vía express al "
             "lanzar. Haz en este chat el Grill express según "

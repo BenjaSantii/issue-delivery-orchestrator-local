@@ -276,6 +276,12 @@ class BuildLaunchTests(unittest.TestCase):
         launch = self.launch(configuration, grill=True, qa_model="opus-5-5-1m")
         self.assertIn("--qa-model opus-5-5-1m`", launch["message"])
 
+    def test_normal_grill_launch_leaves_the_qa_model_to_the_spec_it_will_write(self):
+        launch = self.launch(self.configuration(), grill=True, express=False)
+        self.assertIsNone(launch["qa"])
+        self.assertIn("issue-delivery-grill", launch["message"])
+        self.assertNotIn("Grill express", launch["message"])
+
     def test_codex_launch_keeps_qa_inheriting_without_a_choice(self):
         launch = self.launch(self.configuration(), agent="codex")
         self.assertIsNone(launch["qa"])
@@ -305,6 +311,21 @@ class MessageTests(unittest.TestCase):
         self.assertIn("una sola aprobación para el spec y el ticket juntos", message)
         self.assertIn("Espera la respuesta del usuario en este chat antes de publicar", message)
         self.assertIn("sigue aquí con el Grill normal", message)
+        self.assertNotIn("ya aprobó el spec", message)
+
+    def test_normal_grill_message_asks_one_question_at_a_time_without_express(self):
+        readiness = delivery_readiness(FakeLinear(issue(description="")), "TS-1", PREFIX)
+        message = launch_message(
+            readiness, base="test", stack_parent=None, grill=True, express=False,
+        )
+
+        start = message.index("Inicia el orquestador")
+        self.assertLess(start, message.index("issue-delivery-grill"))
+        self.assertIn("--mode conductor --base test", message)
+        self.assertIn("una pregunta a la vez", message)
+        self.assertIn("no uses `Lane: express` ni `express-lane.md`", message)
+        self.assertIn("issue-delivery-ticket-publisher", message)
+        self.assertNotIn("Grill express", message)
         self.assertNotIn("ya aprobó el spec", message)
 
     def test_stacked_message_uses_stack_parent(self):

@@ -1,6 +1,6 @@
 ---
 name: issue-delivery-cloud-launch
-description: "Iniciar en Conductor Cloud una o más issues de Linear que ya tienen spec y tickets aprobados, o con --express una issue chica sin spec que hará el Grill express en Conductor: verificar que estén listas y no bloqueadas, y crear un workspace cloud con las skills del toolbox y un primer mensaje que arranca Issue Delivery Orchestrator en modo conductor. Usar desde la máquina local cuando el usuario pida mandar, lanzar o iniciar issues en Conductor o en la nube."
+description: "Iniciar en Conductor Cloud una o más issues de Linear que ya tienen spec y tickets aprobados, o una issue sin spec que hará el Grill en Conductor (--express para el Grill express de una issue chica, --grill para el Grill normal): verificar que estén listas y no bloqueadas, y crear un workspace cloud con las skills del toolbox y un primer mensaje que arranca Issue Delivery Orchestrator en modo conductor. Usar desde la máquina local cuando el usuario pida mandar, lanzar o iniciar issues en Conductor o en la nube."
 ---
 
 # Lanzar issues en Conductor Cloud
@@ -31,7 +31,7 @@ el run completo (Implement → PR) en una VM de Conductor con el reviewer `playw
    python3 <plugin-root>/scripts/issue-delivery <issue> [--base <branch>] \
      [--stack-parent <branch>] [--implement-model <alias>] \
      [--qa-model <id> [--qa-effort <esfuerzo>]] cloud-launch \
-     [--agent claude|codex] [--model <id>]
+     [--agent claude|codex] [--model <id>] [--express | --grill]
    ```
 
    Sin `--model`, Claude usa `opus-5-5-1m` y Codex `gpt-6.1-sol`. Las sesiones siempre llevan un
@@ -56,6 +56,13 @@ el run completo (Implement → PR) en una VM de Conductor con el reviewer `playw
    `startsAt: grill` y el mensaje inicial arranca el orquestador, que hace el Grill express en la
    sesión Generador y espera allí la aprobación del usuario antes de publicar. Usarlo sólo cuando
    el usuario pida la vía express. Sin `--qa-model`, el QA usa el modelo que escriba ese spec.
+
+   Con `--grill`, una issue sin spec ni tickets tampoco bloquea y el plan muestra
+   `startsAt: grill`, pero el mensaje inicial pide el Grill normal con `issue-delivery-grill`, una
+   pregunta a la vez y sin `Lane: express`. El agente publica el spec aprobado, corta los tickets,
+   pide su aprobación y sigue a Implement. Usarlo cuando el usuario quiera hacer el Grill en
+   Conductor y la issue no sea para la vía express. El workspace va a la sección normal.
+   `--express` y `--grill` no se pueden usar juntos.
 2. Revisar `workspaceBaseBehindPrTarget`. Si la base va detrás de la rama objetivo de las PRs y el
    spec depende de trabajo que sólo está en esa rama, proponer `--base <prTarget>`.
 3. Mostrar al usuario, por issue: spec y tickets detectados, base o stack, agente y el mensaje
@@ -129,6 +136,7 @@ LocalReviewer.
   según [conductor-cloud.md](../issue-delivery-orchestrator/references/conductor-cloud.md) e inicia
   el orquestador con `--mode conductor`, indicando que el spec y los tickets ya fueron aprobados.
 
-No lanzar issues sin spec y tickets aprobados, salvo con `--express`: para esas, el siguiente paso
-es el Grill (`issue-delivery-grill`) en una sesión interactiva. Con `--express`, avisar al usuario
-que debe abrir la sesión Generador en Conductor para aprobar el spec y el ticket.
+No lanzar issues sin spec y tickets aprobados, salvo con `--express` o `--grill`: sin esos flags, el
+siguiente paso es el Grill (`issue-delivery-grill`) en una sesión interactiva. Con `--express` o
+`--grill`, avisar al usuario que debe abrir la sesión Generador en Conductor para responder el
+Grill y aprobar el spec y los tickets.
