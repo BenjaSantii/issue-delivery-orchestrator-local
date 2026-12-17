@@ -351,7 +351,7 @@ def launch_message(
         f"{approval}"
         "4. Verifica las historias UI con `issue-delivery-playwright-review` y las de teléfono "
         "con el agente `mobile-web-reviewer`.\n"
-        "5. En Conductor no ejecutes ni esperes LocalReviewer: no es requisito previo a la PR. "
+        "5. LocalReviewer es opcional: no lo ejecutes ni lo esperes salvo que yo lo pida. "
         "Mantén QA web, paridad CI y convergencia de reviews de GitHub. Pausa sólo ante tickets "
         "HITL, decisiones de tamaño o bloqueos reales; explica la acción mínima que necesitas.\n"
     )
