@@ -538,12 +538,17 @@ def dispatch(args: argparse.Namespace) -> dict[str, Any]:
             registered_worktrees,
         )
 
-    state = _select_state(
-        args.issue,
-        worktrees,
-        args.run_id,
-        registered_worktrees,
-    )
+    try:
+        state = _select_state(
+            args.issue,
+            worktrees,
+            args.run_id,
+            registered_worktrees,
+        )
+    except RunBlocked:
+        if args.action != "publish-linear-block" or args.run_id:
+            raise
+        return publish_linear_block(None, args.block, args.body_file, issue_identifier=args.issue)
     if args.action == "status":
         return _public_state(state)
     if args.action in observability_cli.ACTIONS:
@@ -1306,13 +1311,19 @@ def create_sub_issue(
 
 
 def publish_linear_block(
-    state: dict[str, Any],
+    state: dict[str, Any] | None,
     block: str,
     body_file: Path,
+    *,
+    issue_identifier: str | None = None,
 ) -> dict[str, Any]:
     configuration = settings()
-    worktree = Path(state["worktree"])
-    body_path = _resolve_in_worktree(body_file, worktree)
+    if state is None:
+        identifier = normalize_issue_identifier(issue_identifier or "")
+        body_path = body_file.expanduser().resolve()
+    else:
+        identifier = state["issue"]["identifier"]
+        body_path = _resolve_in_worktree(body_file, Path(state["worktree"]))
     if not body_path.is_file():
         raise OrchestrationError(f"Linear block body file not found: {body_path}")
     body = body_path.read_text().strip()
@@ -1322,7 +1333,7 @@ def publish_linear_block(
         assert_spec_publishable(body)
 
     linear, _ = _verified_linear()
-    issue = linear.issue(state["issue"]["identifier"])
+    issue = linear.issue(identifier)
     if block == "tickets":
         try:
             spec = extract_marker_block(
@@ -1345,7 +1356,7 @@ def publish_linear_block(
         )
     linear.update_description(issue.id, description)
 
-    verified = linear.issue(state["issue"]["identifier"])
+    verified = linear.issue(identifier)
     verified_body = extract_marker_block(
         verified.description,
         marker_prefix=configuration.linear_marker_prefix,
@@ -1353,7 +1364,7 @@ def publish_linear_block(
     )
     if not linear_markdown_equivalent(body, verified_body):
         raise OrchestrationError(f"Linear {block} block verification failed")
-    artifact = _sync_approved_artifact(state, block, verified_body)
+    artifact = _sync_approved_artifact(state, block, verified_body) if state else None
     if configuration.linear_comments_enabled:
         linear.post_comment(
             issue.id,

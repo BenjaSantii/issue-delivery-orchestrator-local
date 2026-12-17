@@ -1,5 +1,6 @@
 import hashlib
 import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -202,6 +203,53 @@ class CliModeTests(unittest.TestCase):
         self.assertIn("# Approved spec", linear.description)
         self.assertIn("loop:tickets:start", linear.description)
         self.assertEqual(linear.comments, 0)
+
+    def test_publishes_linear_block_without_an_orchestration_run(self):
+        from issue_delivery_orchestrator.cli import dispatch
+
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            repository = root / "repo"
+            repository.mkdir()
+            subprocess.run(["git", "init", "-q", str(repository)], check=True)
+            (root / "runs").mkdir()
+            body = root / "grill" / "spec.md"
+            body.parent.mkdir()
+            body.write_text("# Approved spec\n" + VALID_SPEC_TAIL)
+
+            class Linear:
+                def __init__(self):
+                    self.description = "Keep"
+                    self.requested = []
+                    self.comments = []
+
+                def issue(self, identifier):
+                    self.requested.append(identifier)
+                    return SimpleNamespace(id="issue-id", identifier="ERP-423", description=self.description)
+
+                def update_description(self, _issue_id, description):
+                    self.description = description
+
+                def post_comment(self, _issue_id, comment):
+                    self.comments.append(comment)
+
+            linear = Linear()
+            configuration = SimpleNamespace(repository=None, linear_marker_prefix="loop",
+                                            linear_comments_enabled=True)
+            args = parser().parse_args(["ERP-423", "--worktree", str(repository), "publish-linear-block",
+                                        "--block", "spec", "--body-file", str(body)])
+            with (
+                patch.dict(os.environ, {"ISSUE_DELIVERY_WORKTREES": str(root / "runs")}),
+                patch("issue_delivery_orchestrator.cli._verified_linear", return_value=(linear, "keychain")),
+                patch("issue_delivery_orchestrator.cli.settings", return_value=configuration),
+            ):
+                result = dispatch(args)
+
+        self.assertTrue(result["updated"])
+        self.assertIsNone(result["artifact"])
+        self.assertEqual(set(linear.requested), {"ERP-423"})
+        self.assertIn("# Approved spec", linear.description)
+        self.assertEqual(len(linear.comments), 1)
 
     def test_rejects_spec_without_risk_catalog_before_writing_to_linear(self):
         with tempfile.TemporaryDirectory() as raw:

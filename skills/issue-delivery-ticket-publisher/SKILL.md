@@ -118,7 +118,8 @@ For prefix `<prefix>`, replace only:
 ```
 
 Preserve the spec block and all unrelated description content. Write the approved tickets body
-under the current run directory and publish it with:
+under the current run directory, or to any file when there is no run yet (a relative path
+resolves from the current directory), and publish it with:
 
 ```bash
 python3 <plugin-root>/scripts/issue-delivery <issue> publish-linear-block \

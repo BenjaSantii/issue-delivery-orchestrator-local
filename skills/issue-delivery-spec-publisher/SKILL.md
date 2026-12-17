@@ -50,7 +50,8 @@ rejected, drop the line and return to the normal flow; do not trim the spec to f
 1. Validate the approved body from the current conversation. The local CLI reads the live Linear issue and preserves its current description.
 2. Validate the already approved spec without changing its decisions.
 3. Replace only the canonical spec block; initialize only a missing tickets block.
-4. Write the approved body to a file under the current run directory and publish it with:
+4. Write the approved body to a file under the current run directory, or to any file when there is
+   no run yet (a relative path resolves from the current directory), and publish it with:
 
    ```bash
    python3 <plugin-root>/scripts/issue-delivery <issue> publish-linear-block \
