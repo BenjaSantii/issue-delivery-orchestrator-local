@@ -48,6 +48,7 @@ LANES = ("standard", "small", "express")
 _LANE = re.compile(r"(?m)^Lane:[ \t]*(\S+)")
 _TICKET_ID = re.compile(r"(?m)^Ticket ID:[ \t]*\S+")
 _ESTIMATE = re.compile(r"(?m)^Estimated size:[ \t]*(.*)$")
+_CELL_BOUNDARY = re.compile(r"(?<!\\)\|")
 
 
 def spec_lane(markdown: str) -> str:
@@ -93,11 +94,19 @@ def _section(markdown: str, heading: str) -> str | None:
     return match.group(1) if match else None
 
 
+def _cells(line: str) -> tuple[str, ...]:
+    """Split a table row like GitHub and Linear do: an escaped `\\|` is a pipe inside its cell."""
+    inner = line.strip().removeprefix("|")
+    if inner.endswith("|") and not inner.endswith("\\|"):
+        inner = inner[:-1]
+    return tuple(cell.strip().replace("\\|", "|") for cell in _CELL_BOUNDARY.split(inner))
+
+
 def _table(section: str) -> tuple[tuple[str, ...], list[tuple[str, ...]]]:
     rows: list[tuple[str, ...]] = []
     for line in section.splitlines():
         if line.strip().startswith("|"):
-            rows.append(tuple(cell.strip() for cell in line.strip().strip("|").split("|")))
+            rows.append(_cells(line))
         elif rows:
             break
     if not rows:

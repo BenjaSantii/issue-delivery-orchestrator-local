@@ -1,6 +1,7 @@
 import unittest
 
 from issue_delivery_orchestrator.errors import RunBlocked
+from issue_delivery_orchestrator.qa_script import qa_cases
 from issue_delivery_orchestrator.spec_lint import (
     assert_express_tickets,
     assert_spec_publishable,
@@ -77,6 +78,15 @@ class SpecLintTests(unittest.TestCase):
                             for e in lint_spec(unverifiable)))
         missing = spec(ALL_NO).replace("### Applicable rules and ADRs", "### Notes")
         self.assertIn("Missing section `### Applicable rules and ADRs`", lint_spec(missing))
+
+    def test_escaped_pipes_stay_inside_their_cell(self):
+        grep = '`rg -n "a\\|b" apps/y`'
+        escaped = spec(
+            ALL_NO.replace("`apps/x/src/y.ts` only reads config", f"{grep} finds no writer"),
+            qa=QA_BASIC.replace("Abrir ficha", f"Correr {grep}"),
+        ).replace('`rg -n "x" apps/y`', grep).replace("`trip-dispatch.service.spec.ts`", grep)
+        self.assertEqual(lint_spec(escaped), [])
+        self.assertEqual(qa_cases(escaped)[0]["Steps"], 'Correr `rg -n "a|b" apps/y`')
 
 
     def test_prototype_line_accepts_only_yes_or_no(self):
