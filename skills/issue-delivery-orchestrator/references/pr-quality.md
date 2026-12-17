@@ -30,13 +30,18 @@ Claude Code) sólo con permiso vigente, con alcance de branch delta y sin public
 ```bash
 python3 <local-reviewer-root>/scripts/local-reviewer --provider auto \
   --base origin/<prTarget> --no-auto-pr \
-  [--mode ultra] --save <run-root>/pre-pr-review/run-<NN>.md
+  --mode <standard|ultra> --save <run-root>/pre-pr-review/run-<NN>.md
 ```
 
-- Usar `--mode ultra` cuando el delta supere ~1500 líneas de producto o toque tres o más apps, o
-  cuando el spec declare riesgos de concurrencia, escrituras con resultado incierto o ciclo de vida
-  asíncrono.
+- Pasar siempre `--mode`, porque el reviewer usa `ultra` si se omite. Usar `--mode ultra` cuando el
+  delta supere ~1500 líneas de producto o toque tres o más apps, o cuando el spec declare riesgos de
+  concurrencia, escrituras con resultado incierto o ciclo de vida asíncrono. En otro caso usar
+  `--mode standard`.
+- `--provider auto` prueba `claude`, después `codex` y después `gemini`. Usar otro provider sólo si
+  el usuario lo pide.
 - Nunca pasar `--publish`.
+- En Conductor, el `claude` que lanza el reviewer no hereda la sesión del chat. Funciona si el
+  workspace tiene `CLAUDE_CODE_OAUTH_TOKEN` o un proxy configurado en `.claude/settings.local.json`.
 - Si `local-reviewer` no está instalado o ningún provider está autenticado, informar el error
   exacto al usuario y seguir con la PR declarando la review NOT_RUN.
 
@@ -53,7 +58,7 @@ Guardar el recibo en `<run-root>/pre-pr-review/receipt.md`:
 ```markdown
 # Pre-PR review
 SHA: <sha completo del HEAD revisado>
-Provider / modo: <codex|claude> / <standard|ultra>
+Provider / modo: <claude|codex|gemini> / <standard|ultra>
 Ejecuciones: <n>
 Findings: <total> (FIX <n>, SKIP <n>)
 
