@@ -316,6 +316,7 @@ class MessageTests(unittest.TestCase):
         self.assertIn("--mode conductor --base test", message)
         self.assertIn("express-lane.md", message)
         self.assertIn("una sola aprobación para el spec y el ticket juntos", message)
+        self.assertIn("abre ese mensaje con un resumen en español simple, antes del spec", message)
         self.assertIn("Espera la respuesta del usuario en este chat antes de publicar", message)
         self.assertIn("sigue aquí con el Grill normal", message)
         self.assertNotIn("ya aprobó el spec", message)

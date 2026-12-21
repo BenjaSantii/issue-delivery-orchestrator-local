@@ -206,9 +206,19 @@ In express:
 2. Draft in one go the canonical spec with `Lane: express` and `Prototype: no`, the single ticket
    in the ticket publisher's format, and a QA Script of at most four cases. Keep the Risk Catalog,
    Testing Decisions, Applicable rules and ADRs and DB evidence rules unchanged.
-3. Present spec and ticket together and ask for ONE approval. Ask a question only when the
-   decision policy reserves it for the user, and batch every such question into that same
-   message with a recommended answer.
+3. Present spec and ticket together and ask for ONE approval. The user has little context on
+   express tasks, so open that message, before the spec, with a short summary in the user's
+   language and plain words:
+   1. **What it is about.** The problem, who it affects and how it looks today, in two or three
+      lines.
+   2. **What is proposed.** The concrete change: which screen, flow or file changes and what the
+      user sees afterwards.
+   3. **Decisions taken for the spec.** One per line, each with its reason and the discarded
+      alternative.
+   4. **What the user must decide.** Only if something is left, with a recommended answer.
+
+   Ask a question only when the decision policy reserves it for the user, and batch every such
+   question into that same message.
 4. If the code shows the issue does not qualify, drop the lane, tell the user why in one line and
    continue with the normal interview.
 

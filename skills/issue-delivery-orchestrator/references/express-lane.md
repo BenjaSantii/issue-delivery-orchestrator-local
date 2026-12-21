@@ -50,7 +50,9 @@ muestra como `lane`.
 1. **Grill express.** Seguir la sección "Express lane" de `issue-delivery-grill`: leer la issue con
    `read-linear-issue`, el código y los `AGENTS.md`; redactar de una vez el spec con
    `Lane: express`, el ticket y el QA Script, y pedir una sola aprobación para el spec y el ticket
-   juntos. Preguntar sólo lo que [decision-policy.md](decision-policy.md) reserva al usuario,
+   juntos. Ese mensaje abre, antes del spec, con un resumen en palabras simples: de qué se trata,
+   qué se propone, las decisiones tomadas para el spec con su porqué y lo que el usuario debe
+   decidir. Preguntar sólo lo que [decision-policy.md](decision-policy.md) reserva al usuario,
    todo en esa misma pausa. Con la aprobación, publicar el spec con
    `issue-delivery-spec-publisher`, el ticket con `issue-delivery-ticket-publisher` sin pedir otra
    aprobación, registrar `size-estimate` y completar el checkpoint `grill` como siempre.
