@@ -206,19 +206,9 @@ In express:
 2. Draft in one go the canonical spec with `Lane: express` and `Prototype: no`, the single ticket
    in the ticket publisher's format, and a QA Script of at most four cases. Keep the Risk Catalog,
    Testing Decisions, Applicable rules and ADRs and DB evidence rules unchanged.
-3. Present spec and ticket together and ask for ONE approval. The user has little context on
-   express tasks, so open that message, before the spec, with a short summary in the user's
-   language and plain words:
-   1. **What it is about.** The problem, who it affects and how it looks today, in two or three
-      lines.
-   2. **What is proposed.** The concrete change: which screen, flow or file changes and what the
-      user sees afterwards.
-   3. **Decisions taken for the spec.** One per line, each with its reason and the discarded
-      alternative.
-   4. **What the user must decide.** Only if something is left, with a recommended answer.
-
-   Ask a question only when the decision policy reserves it for the user, and batch every such
-   question into that same message.
+3. Present spec and ticket together and ask for ONE approval, opened with the
+   [approval summary](#approval-summary). Ask a question only when the decision policy reserves
+   it for the user, and batch every such question into that same message.
 4. If the code shows the issue does not qualify, drop the lane, tell the user why in one line and
    continue with the normal interview.
 
@@ -366,9 +356,22 @@ Before presenting the spec, verify:
   check, and no decision contradicts one unless the user approved a superseding ADR.
 - The spec is internally consistent with the source task.
 
+## Approval summary
+
+Every request to approve a spec, in the normal Grill and in express, opens with this summary
+before the spec. Write it in the user's language and plain words; the user may have little context
+on the task:
+
+1. **What it is about.** The problem, who it affects and how it looks today, in two or three lines.
+2. **What is proposed.** The concrete change: which screen, flow or file changes and what the user
+   sees afterwards.
+3. **Decisions taken for the spec.** One per line, each with its reason and the discarded
+   alternative. Include the answers the user gave in the interview.
+4. **What the user must decide.** Only if something is left, with a recommended answer.
+
 ## Reconcile and publish
 
-Present the final spec and briefly identify any material change from the source task. Ask for approval before replacing an external source of truth.
+Present the final spec, opened with the [approval summary](#approval-summary), and briefly identify any material change from the source task. Ask for approval before replacing an external source of truth.
 
 If the user approves a Linear publication, invoke `issue-delivery-spec-publisher` with the destination. Preserve unrelated description content and the tickets block, and let that skill manage the mandatory HTML markers through the personal-key CLI. It must not use the Linear MCP connector, and comments remain controlled by `LINEAR_COMMENTS_ENABLED`.
 

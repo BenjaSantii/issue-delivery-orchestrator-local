@@ -310,13 +310,18 @@ def launch_message(
     if qa:
         flags += f" --qa-model {qa['model']}" + (f" --qa-effort {qa['effort']}" if qa["effort"] else "")
     command = f"`{flags}`"
+    summary = (
+        "Cada vez que pidas aprobar un spec o tickets, abre el mensaje con un resumen en español "
+        "simple: de qué se trata, qué se propone, las decisiones tomadas con su porqué y lo que "
+        "el usuario debe decidir. "
+    )
     if grill and not express:
         approval = (
             "3. La issue no tiene spec ni tickets aprobados y el usuario pidió hacer el Grill "
             "normal en Conductor, no la vía express: no uses `Lane: express` ni "
             "`express-lane.md`. Haz en este chat el Grill con `issue-delivery-grill`, una pregunta "
             "a la vez, partiendo de la descripción de la issue. Espera cada respuesta del usuario "
-            "en este chat. Publica el spec aprobado con `issue-delivery-spec-publisher`; después "
+            f"en este chat. {summary}Publica el spec aprobado con `issue-delivery-spec-publisher`; después "
             "corta los tickets con `issue-delivery-ticket-publisher`, pide su aprobación y "
             "publícalos. Con spec y tickets aprobados, continúa a Implement.\n"
         )
@@ -326,10 +331,7 @@ def launch_message(
             "lanzar. Haz en este chat el Grill express según "
             "`<plugin-root>/skills/issue-delivery-orchestrator/references/express-lane.md`: redacta "
             "de una vez el spec con `Lane: express`, el ticket y el QA Script, y pide una sola "
-            "aprobación para el spec y el ticket juntos. El usuario tiene poco contexto de las "
-            "tareas express: abre ese mensaje con un resumen en español simple, antes del spec, "
-            "con de qué se trata, qué se propone, las decisiones que tomaste para el spec con su "
-            "porqué y lo que el usuario debe decidir. Espera la respuesta del usuario en este "
+            f"aprobación para el spec y el ticket juntos. {summary}Espera la respuesta del usuario en este "
             "chat antes de publicar. Si la issue no califica para express, dilo en una línea con "
             "la razón y sigue aquí con el Grill normal, una pregunta a la vez. Con la aprobación, "
             "publica spec y ticket y continúa a Implement.\n"
@@ -340,7 +342,7 @@ def launch_message(
             f"3. El usuario ya aprobó el spec {readiness['specId']} y los tickets {tickets}, "
             "publicados en Linear. Reconcilia esos bloques con el repositorio; si no hay "
             "diferencias, registra la aprobación vigente y continúa a Implement sin repetir el "
-            "Grill. Si la reconciliación cambia el alcance, pide aprobación antes de seguir.\n"
+            f"Grill. Si la reconciliación cambia el alcance, pide aprobación antes de seguir. {summary}\n"
         )
     return (
         f"Entrega {identifier} ({readiness['title']}) con Issue Delivery Orchestrator en "

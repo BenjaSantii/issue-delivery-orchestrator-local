@@ -100,7 +100,10 @@ not because implementation is difficult.
    splitting is the user's decision and keeping one PR is a valid answer.
    At or below that limit, keep one PR per issue. Touching several apps/owners or exceeding an
    initial estimate does not by itself justify proposing a split.
-6. Present the complete breakdown and obtain explicit approval before publishing. In an express
+6. Present the complete breakdown and obtain explicit approval before publishing. Open the
+   request with the approval summary of `issue-delivery-grill`, applied to the tickets: what the
+   issue delivers, what each ticket does and in which order, the slicing decisions with their
+   reason, and what the user must decide. In an express
    run (`Lane: express` in the spec) the single ticket was approved together with the spec: do
    not ask again. The publisher rejects an express spec with more than one ticket or an
    `Estimated size` above 150.

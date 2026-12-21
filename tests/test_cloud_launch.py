@@ -306,6 +306,7 @@ class MessageTests(unittest.TestCase):
         self.assertIn("TICKET-001, TICKET-002", message)
         self.assertIn("mobile-web-reviewer", message)
         self.assertIn("no las sustituyas leyendo archivos a mano", message)
+        self.assertIn("abre el mensaje con un resumen en español simple", message)
 
     def test_express_grill_message_starts_the_run_and_waits_for_one_approval(self):
         readiness = delivery_readiness(FakeLinear(issue(description="")), "TS-1", PREFIX)
@@ -316,7 +317,7 @@ class MessageTests(unittest.TestCase):
         self.assertIn("--mode conductor --base test", message)
         self.assertIn("express-lane.md", message)
         self.assertIn("una sola aprobación para el spec y el ticket juntos", message)
-        self.assertIn("abre ese mensaje con un resumen en español simple, antes del spec", message)
+        self.assertIn("abre el mensaje con un resumen en español simple", message)
         self.assertIn("Espera la respuesta del usuario en este chat antes de publicar", message)
         self.assertIn("sigue aquí con el Grill normal", message)
         self.assertNotIn("ya aprobó el spec", message)
@@ -333,6 +334,7 @@ class MessageTests(unittest.TestCase):
         self.assertIn("una pregunta a la vez", message)
         self.assertIn("no uses `Lane: express` ni `express-lane.md`", message)
         self.assertIn("issue-delivery-ticket-publisher", message)
+        self.assertIn("abre el mensaje con un resumen en español simple", message)
         self.assertNotIn("Grill express", message)
         self.assertNotIn("ya aprobó el spec", message)
 
