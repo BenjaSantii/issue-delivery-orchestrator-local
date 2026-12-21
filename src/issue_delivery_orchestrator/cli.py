@@ -979,6 +979,7 @@ def cloud_launch(args: argparse.Namespace) -> dict[str, Any]:
     stack_parent = stack_parent_for(readiness, args.stack_parent)
     cli = conductor_cli()
     project_id = args.conductor_project or conductor_project_id(cli, repository)
+    express_lane = args.express or readiness.get("lane") == "express"
     launch = build_launch(
         readiness,
         configuration,
@@ -994,6 +995,7 @@ def cloud_launch(args: argparse.Namespace) -> dict[str, Any]:
         implement_model=args.implement_model,
         grill=grill,
         express=not args.grill,
+        express_lane=express_lane,
     )
     plan = {
         "credentialSource": credential_source,
@@ -1008,7 +1010,7 @@ def cloud_launch(args: argparse.Namespace) -> dict[str, Any]:
         "message": launch["message"],
         "workspaceBase": launch["workspaceBase"],
         "workspaceBaseBehindPrTarget": launch["behindTarget"],
-        "section": launch_section_name(args.express or readiness.get("lane") == "express"),
+        "section": launch_section_name(express_lane),
         "created": False,
     }
     if not args.confirm:

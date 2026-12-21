@@ -216,6 +216,13 @@ class BuildLaunchTests(unittest.TestCase):
         self.assertIn("IDO-BOOTSTRAP READY", launch["bootstrapMessage"])
         self.assertIn("--mode conductor", launch["message"])
 
+    def test_express_launches_say_express_in_the_workspace_name(self):
+        configuration = self.configuration()
+        name = lambda launch: launch["arguments"][launch["arguments"].index("--name") + 1]
+
+        self.assertTrue(name(self.launch(configuration, express_lane=True)).startswith("[TS-1] express · "))
+        self.assertNotIn("express", name(self.launch(configuration)))
+
     def test_model_is_passed_before_environment(self):
         arguments = self.launch(self.configuration(), model="opus-5-5-1m")["arguments"]
 

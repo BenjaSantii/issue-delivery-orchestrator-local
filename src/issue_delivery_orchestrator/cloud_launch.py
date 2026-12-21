@@ -200,6 +200,7 @@ def build_launch(
     implement_model: str | None = None,
     grill: bool = False,
     express: bool = True,
+    express_lane: bool = False,
 ) -> dict[str, Any]:
     if agent not in AGENTS:
         raise OrchestrationError(f"Unsupported Conductor agent {agent}; use {', '.join(AGENTS)}")
@@ -221,7 +222,8 @@ def build_launch(
     # cheaper model, is what keeps implementation affordable.
     message = launch_message(readiness, base=base, stack_parent=stack_parent, qa=qa,
                              implement_model=implement_model, grill=grill, express=express)
-    name = f"[{readiness['identifier']}] {readiness['title']}"
+    lane = "express · " if express_lane else ""
+    name = f"[{readiness['identifier']}] {lane}{readiness['title']}"
     arguments = [
         "workspace",
         "create",
