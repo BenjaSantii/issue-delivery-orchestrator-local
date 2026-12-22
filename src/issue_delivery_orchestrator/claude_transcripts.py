@@ -55,7 +55,8 @@ def _rows(path: Path) -> Iterator[dict[str, Any]]:
                 yield row
 
 
-def _requests(paths: Iterable[Path]) -> tuple[dict[str, dict[str, Any]], list[str], dict | None]:
+def _requests(paths: Iterable[Path],
+              times: dict[str, str] | None = None) -> tuple[dict[str, dict[str, Any]], list[str], dict | None]:
     requests: dict[str, dict[str, Any]] = {}
     stamps: list[str] = []
     route = None
@@ -80,6 +81,8 @@ def _requests(paths: Iterable[Path]) -> tuple[dict[str, dict[str, Any]], list[st
             output = usage.get("output_tokens") or 0
             # One API response is written as several rows, one per content block, with the same usage.
             key = hashlib.sha256(json.dumps([SOURCE, message["id"]]).encode()).hexdigest()
+            if times is not None and row.get("timestamp"):
+                times.setdefault(key, row["timestamp"])
             requests[key] = {"inputTokens": prompt, "outputTokens": output,
                              "cachedInputTokens": cached, "cacheWriteInputTokens": written,
                              "reasoningOutputTokens": (usage.get("output_tokens_details") or {}).get(
@@ -90,13 +93,14 @@ def _requests(paths: Iterable[Path]) -> tuple[dict[str, dict[str, Any]], list[st
 
 
 def _usage(session_id: str, paths: list[Path], reason: str) -> dict[str, Any]:
-    requests, stamps, route = _requests(paths)
+    times: dict[str, str] = {}
+    requests, stamps, route = _requests(paths, times)
     return {"source": SOURCE, "sessionId": session_id,
             "availability": "reported" if requests else "unavailable",
             "incomplete": False, "reason": None if requests else reason,
             "firstEventAt": stamps[0] if stamps else None,
             "lastEventAt": stamps[-1] if stamps else None,
-            "route": route, "requests": requests}
+            "route": route, "requests": requests, "requestTimes": times}
 
 
 def _workers(main: Path) -> dict[str, Path]:

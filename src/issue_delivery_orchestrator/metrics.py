@@ -158,13 +158,14 @@ def record_session(state: dict[str, Any], label: str, usage: dict[str, Any]) -> 
     if any(prior[k] != v for k, v in usage["requests"].items() if k in prior):
         raise OrchestrationError("Conflicting previously imported usage report")
     requests = {**prior, **usage["requests"]}
+    times = {**(previous.get("usage") or {}).get("requestTimes", {}), **usage.get("requestTimes", {})}
     start, end = usage.get("firstEventAt"), usage.get("lastEventAt")
     record = {"unit": f"session-{label}", "kind": "session", "attempt": 1,
               "startedAt": start, "finishedAt": end, "status": "DONE" if requests else "N/D",
               "wallSeconds": ((timestamp(end) - timestamp(start)).total_seconds()
                               if start and end else None),
               "lines": None, "model": "N/D", "effort": "N/D",
-              "usage": {"requests": requests, "sessionId": usage["sessionId"],
+              "usage": {"requests": requests, "requestTimes": times, "sessionId": usage["sessionId"],
                         "availability": "reported" if requests else "unavailable",
                         "incomplete": bool(usage.get("incomplete")) or not requests,
                         "attribution": "shared"}}
@@ -198,10 +199,28 @@ def _wait_cells(state: dict[str, Any], item: dict[str, Any]) -> list[str]:
               for key in ("checkSeconds", "executionSeconds"))]
 
 
+def _phase_usage(item: dict[str, Any], sessions: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """What the imported chats spent while this phase was open, by the time of each request."""
+    if item["kind"] != "phase" or not item.get("startedAt") or not item.get("finishedAt"):
+        return None
+    start, end = timestamp(item["startedAt"]), timestamp(item["finishedAt"])
+    requests: dict[str, Any] = {}
+    covered = False
+    for session in sessions:
+        usage = session["usage"]
+        for key, at in (usage.get("requestTimes") or {}).items():
+            covered = covered or timestamp(at) > end
+            if start <= timestamp(at) <= end:
+                requests[key] = usage["requests"][key]
+    return {"requests": requests, "complete": covered} if requests else None
+
+
 def report(state: dict[str, Any]) -> str:
     marker = f"Métricas de entrega — {state['runId']}"
     lines = [f"### {marker}", "", "Tokens reportados; N/D significa no disponible. "
-             "Caché es parte de entrada. Los consumos compartidos no se reparten entre tickets.", "",
+             "Caché es parte de entrada. Los consumos compartidos no se reparten entre tickets. "
+             "Una fase suma lo que gastaron los chats importados mientras estuvo abierta, incluidos sus "
+             "tickets y workers; ya está contado en las filas de sesión.", "",
              "Espera humana cuenta los bloqueos y el tiempo entre el fin de un turno del chat principal "
              "y el siguiente mensaje; espera de infraestructura cuenta `wait-review`. Tests/lint es el "
              "tiempo de esos comandos en los chats importados y es parte de la ejecución. "
@@ -212,6 +231,7 @@ def report(state: dict[str, Any]) -> str:
              "| -- | -- | -- | -- | -- | -- | -- | -- | -- | -- | -- | -- | -- |"]
     unique: dict[str, Any] = {}
     all_records = records(state)
+    sessions = [r for r in all_records if r["kind"] == "session" and r.get("usage")]
     details = []
     for item in all_records:
         usage = item.get("usage") or {}
@@ -226,6 +246,14 @@ def report(state: dict[str, Any]) -> str:
             tokens += f" ({usage['attribution']})"
             if usage.get("incomplete"):
                 tokens += " parcial: consumo faltante N/D"
+        elif phase := _phase_usage(item, sessions):
+            totals = token_totals(phase["requests"])
+            tokens = f"{totals['inputTokens']} / {totals['outputTokens']} / {totals['cachedInputTokens']}"
+            tokens += " (por hora)" + ("" if phase["complete"] else " parcial: el chat se importó antes del cierre")
+            observed = {field: ", ".join(sorted({str(_value(r, field)) for r in phase["requests"].values()
+                                                 if _value(r, field)})) or "N/D"
+                        for field in ("provider", "model", "effort")}
+            item = {**item, **observed}
         delta = item.get("lines") or {}
         cells = [f"{item['unit']} / {item['attempt']}", item["kind"], item.get("provider", "N/D"),
                  f"{item['model']} / {item['effort']}", item["status"],

@@ -81,6 +81,10 @@ Antes de cada resumen final, pausa o bloqueo, importar el chat propio con sus su
 python3 <plugin-root>/scripts/issue-delivery <issue> metrics-session --label Generador
 ```
 
+Con ese import el reporte también reparte los tokens por fase, según la hora de cada solicitud: por
+eso las filas `phase-*` quedan N/D hasta que se importa el chat. Incluyen los tickets y workers de
+esa fase, así que no se suman con las demás filas.
+
 Queda en una fila propia `session-Generador`; sólo faltan las solicitudes del turno en curso
 posteriores al comando. Al terminar el chat de QA: `metrics-session --session <id-qa> --label QA`.
 En Paseo `<id-qa>` puede ser el ID del agente; el motor lo traduce a la sesión de Claude.

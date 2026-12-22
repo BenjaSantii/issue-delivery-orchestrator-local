@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from issue_delivery_orchestrator.util import atomic_write_json
 from issue_delivery_orchestrator import metrics
 from issue_delivery_orchestrator.errors import OrchestrationError, RunBlocked
 from issue_delivery_orchestrator.metrics_receipt import observations
@@ -326,6 +327,32 @@ class ClaudeTranscriptTests(unittest.TestCase):
         record.write_text(json.dumps({"persistence": {"sessionId": "main-session"}}))
         self.assertEqual(claude_transcripts.session_usage("paseo-agent")["requests"], usage["requests"])
         self.assertIsNone(claude_transcripts.session_usage("unknown"))
+
+    def test_phases_report_what_the_imported_chats_spent_while_they_were_open(self):
+        from issue_delivery_orchestrator import claude_transcripts
+        phase = lambda name, start, end: atomic_write_json(
+            metrics.record_path(self.state, f"phase-{name}", 1),
+            {"unit": f"phase-{name}", "kind": "phase", "attempt": 1, "model": "N/D", "effort": "N/D",
+             "usage": None, "status": "PASS", "startedAt": f"2026-10-20T{start}+00:00",
+             "finishedAt": f"2026-10-20T{end}+00:00"})
+        phase("implement", "10:00:00", "10:00:10")
+        phase("refactor", "10:00:10", "10:00:15")
+        phase("pr-creation", "10:00:15", "10:00:40")
+        row = lambda name: next(line for line in metrics.report(self.state).splitlines()
+                                if line.startswith(f"| phase-{name} "))
+        self.assertIn("| N/D | N/D / N/D |", row("implement"))
+
+        usage = claude_transcripts.session_usage("main-session")
+        # A run that imported its chat before request times existed must be able to import it again.
+        metrics.record_session(self.state, "Generador", {k: v for k, v in usage.items() if k != "requestTimes"})
+        self.assertIn("| N/D | N/D / N/D |", row("implement"))
+        metrics.record_session(self.state, "Generador", usage)
+
+        self.assertIn("| Claude | claude-opus-5-5 / high |", row("implement"))
+        self.assertIn("60 / 100 / 50 (por hora) |", row("implement"))
+        self.assertIn("| N/D | N/D / N/D |", row("refactor"))
+        self.assertIn("120 / 130 / 100 (por hora) parcial", row("pr-creation"))
+        self.assertIn("Total de solicitudes únicas observadas: 500 tokens", metrics.report(self.state))
 
     def test_finish_imports_only_the_workers_of_this_attempt_and_the_total_stays_unique(self):
         from issue_delivery_orchestrator import claude_transcripts, observability_cli
