@@ -484,13 +484,13 @@ def qa_prompt(state: dict[str, Any], pinned: dict[str, str], urls: list[str],
         identity = (f"reviewSessionId igual al valor de {root}/validation/qa-session.json, que el "
                     "controlador escribe al crear esta conversación (si aún no existe, espera unos "
                     "segundos y vuelve a leerlo)")
-        surface = ("En este host sin pantalla la revisión móvil SIEMPRE es simulación web; no pidas "
+        surface = ("En este host sin pantalla la revisión móvil es simulación web; no pidas "
                    "teléfono, ADB ni emulador nativo. " if host == "superset" else
-                   f"En {'T3' if host == 't3' else 'Paseo'} la revisión móvil SIEMPRE es simulación "
+                   f"En {'T3' if host == 't3' else 'Paseo'} la revisión móvil es simulación "
                    "web; no pidas teléfono, ADB ni emulador nativo. ")
     else:
         identity = "reviewSessionId igual al ID real de ESTA nueva conversación"
-        surface = ("En Conductor la revisión móvil SIEMPRE es simulación web; no pidas teléfono, ADB "
+        surface = ("En Conductor la revisión móvil es simulación web; no pidas teléfono, ADB "
                    "ni emulador nativo. ")
     ports = ("Lee conductor-validation.md: abre las vistas web en http://localhost:3001 a :3004, "
              "con el servidor realmente en ese puerto; las APIs conservan sus puertos internos. "
