@@ -252,8 +252,8 @@ class BuildLaunchTests(unittest.TestCase):
     def test_qa_model_comes_from_flag_then_spec_then_default(self):
         configuration = self.configuration()
         launch = self.launch(configuration)
-        self.assertEqual(launch["qa"], {"model": "sonnet-5-5-1m", "effort": "high", "source": "default"})
-        self.assertIn("--qa-model sonnet-5-5-1m --qa-effort high", launch["message"])
+        self.assertEqual(launch["qa"], {"model": "sonnet-5-6-1m", "effort": "high", "source": "default"})
+        self.assertIn("--qa-model sonnet-5-6-1m --qa-effort high", launch["message"])
         self.readiness.update(qaModel="haiku-5-5-1m", qaEffort="medium")
         self.assertEqual(self.launch(configuration)["qa"],
                          {"model": "haiku-5-5-1m", "effort": "medium", "source": "spec"})
@@ -272,7 +272,7 @@ class BuildLaunchTests(unittest.TestCase):
         self.assertIn("--implement-model sonnet --qa-model", launch["message"])
         self.readiness["lane"] = "small"
         self.assertEqual(self.launch(configuration)["qa"],
-                         {"model": "sonnet-5-5-1m", "effort": "medium", "source": "default"})
+                         {"model": "sonnet-5-6-1m", "effort": "medium", "source": "default"})
 
     def test_express_grill_launch_leaves_the_qa_model_to_the_spec_it_will_write(self):
         configuration = self.configuration()

@@ -171,8 +171,8 @@ Always choose the QA chat model by the difficulty of the QA Script and write `QA
 
 | Difficulty | When | QA Model | QA Effort |
 | --- | --- | --- | --- |
-| Simple | At most four cases, visual or single-step, no concurrency, at most one DB invariant | `sonnet-5-5-1m` | `medium` |
-| Normal | Several flows, roles or failures with DB checks, no concurrency | `sonnet-5-5-1m` | `high` |
+| Simple | At most four cases, visual or single-step, no concurrency, at most one DB invariant | `sonnet-5-6-1m` | `medium` |
+| Normal | Several flows, roles or failures with DB checks, no concurrency | `sonnet-5-6-1m` | `high` |
 | Hard | Concurrency, money, permissions across actors, migrations, remote writes with uncertain outcome, or more than eight cases | `opus-5-6-1m` | `high` |
 
 Give the difficulty and its reason in one line when presenting the spec; the user approves it

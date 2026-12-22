@@ -31,7 +31,7 @@ SESSION_FILE = Path("validation") / "qa-session.json"
 
 
 def claude_alias(model: str | None) -> str | None:
-    """Specs may name a Conductor model (sonnet-5-5-1m); Claude Code takes the alias (sonnet[1m])."""
+    """Specs may name a Conductor model (sonnet-5-6-1m); Claude Code takes the alias (sonnet[1m])."""
     if not model:
         return model
     match = re.match(r"^(haiku|sonnet|opus|fable)-[\d-]+?(-1m)?$", model)
@@ -146,7 +146,7 @@ def t3_cli() -> str:
 
 
 def t3_model(provider: str, model: str) -> str:
-    """Specs and runs name models as sonnet or sonnet-5-5-1m; T3 takes its own slug."""
+    """Specs and runs name models as sonnet or sonnet-5-6-1m; T3 takes its own slug."""
     alias = (claude_alias(model) or "").replace("[1m]", "")
     cache = Path(os.environ.get("T3CODE_HOME") or Path.home() / ".t3") / "caches" / f"{provider}.json"
     try:
@@ -270,7 +270,7 @@ def paseo_cli() -> str:
 
 def paseo_model(cli: str, provider: str, model: str, effort: str | None,
                 host: str | None = None) -> tuple[str, str]:
-    """Specs name models as sonnet or sonnet-5-5-1m; Paseo takes the provider's model ID."""
+    """Specs name models as sonnet or sonnet-5-6-1m; Paseo takes the provider's model ID."""
     remote = ["--host", host] if host else []
     listing = _json_output(run([cli, "provider", "models", provider, *remote, "--json"]).stdout).get("data")
     models = [item for item in listing or [] if isinstance(item, dict)]

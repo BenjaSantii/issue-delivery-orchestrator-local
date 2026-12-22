@@ -161,9 +161,9 @@ RESUME_MODEL = "opus-5-6-1m"
 LAUNCH_MODELS = {"claude": RESUME_MODEL, "codex": "gpt-6.1-sol"}
 # QA replays a fixed script, so it defaults to a cheaper model than the implementer. Codex keeps
 # inheriting: its workspaces do not guarantee the Claude toolbox the QA chat would need.
-QA_MODELS = {"claude": ("sonnet-5-5-1m", "high")}
+QA_MODELS = {"claude": ("sonnet-5-6-1m", "high")}
 # A small-lane QA Script has at most four cases and no concurrency, so less effort replays it.
-SMALL_LANE_QA_MODELS = {"claude": ("sonnet-5-5-1m", "medium")}
+SMALL_LANE_QA_MODELS = {"claude": ("sonnet-5-6-1m", "medium")}
 
 
 def qa_configuration_for(

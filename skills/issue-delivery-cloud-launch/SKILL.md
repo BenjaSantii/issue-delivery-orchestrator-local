@@ -39,7 +39,7 @@ el run completo (Implement → PR) en una VM de Conductor con el reviewer `playw
 
    El modelo del chat de QA se elige en este orden: `--qa-model` del lanzamiento, las líneas
    `QA Model:`/`QA Effort:` del spec (recomendación aprobada en el grill) y, con Claude, el
-   default `sonnet-5-5-1m` con esfuerzo `high` (`medium` si el spec dice `Lane: small`). Con
+   default `sonnet-5-6-1m` con esfuerzo `high` (`medium` si el spec dice `Lane: small`). Con
    Codex, sin flag ni spec, el QA hereda. El plan muestra `qa` con su `source`; el primer mensaje
    pasa `--qa-model`/`--qa-effort` al run.
 
