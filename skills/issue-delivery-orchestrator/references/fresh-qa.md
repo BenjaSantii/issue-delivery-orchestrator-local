@@ -7,6 +7,12 @@ ejecuta el guion y escribe `"qaMode": "main-session"`, según [express-lane.md](
 modos. La calibración con ejemplos
 humanos queda fuera de esta implementación.
 
+El hook `hooks/qa_guard.py` del plugin hace cumplir los límites del chat de QA y de sus subagentes en
+Claude Code: rechaza `git push`, commits y otros cambios de la rama, publicaciones con `gh`, los
+comandos del motor que son del controlador y las ediciones fuera de la carpeta del run. Reconoce el
+QA por el texto inicial de `qa_prompt`. No detecta un archivo del producto escrito desde un script de
+Bash; esa prohibición sigue en el prompt.
+
 ## Abrir el reviewer
 
 Tras Implement/Refactor, preparar una vez el Local Runtime con sus cuentas y datos sembrados.

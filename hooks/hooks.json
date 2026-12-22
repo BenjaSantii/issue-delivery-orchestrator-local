@@ -1,0 +1,17 @@
+{
+  "description": "Keep the independent QA chat from editing the product or publishing",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Edit|MultiEdit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/qa_guard.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
