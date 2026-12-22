@@ -120,6 +120,13 @@ class GitHubClient:
             ["gh", "pr", "edit", reference, "--body-file", str(body_file)],
             cwd=self.cwd,
         )
+        if self.view(reference).is_draft:
+            return
+        # An edited PR body starts a lint run that skips its job. GitHub then
+        # ignores the earlier successful lint and waits for the required check.
+        # Marking the PR ready again starts a real lint run on the same commit.
+        run(["gh", "pr", "ready", reference, "--undo"], cwd=self.cwd)
+        run(["gh", "pr", "ready", reference], cwd=self.cwd)
 
     def merge_readiness(self, reference: str) -> dict[str, Any]:
         result = run(

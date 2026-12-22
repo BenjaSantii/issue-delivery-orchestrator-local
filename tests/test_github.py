@@ -22,6 +22,20 @@ class GitHubEvidenceTests(unittest.TestCase):
         self.assertNotIn("--admin", command)
         self.assertNotIn("--delete-branch", command)
 
+    def test_editing_a_ready_pr_body_restarts_its_checks(self):
+        client = GitHubClient(Path("/tmp"), expected_login="example-user")
+        for is_draft, expected in (
+            (False, [["gh", "pr", "ready", "10", "--undo"], ["gh", "pr", "ready", "10"]]),
+            (True, []),
+        ):
+            with patch("issue_delivery_orchestrator.github.run") as run, patch.object(
+                client, "view", return_value=SimpleNamespace(is_draft=is_draft)
+            ):
+                client.edit_body("10", Path("body.md"))
+            commands = [call.args[0] for call in run.call_args_list]
+            self.assertEqual(commands[0], ["gh", "pr", "edit", "10", "--body-file", "body.md"])
+            self.assertEqual(commands[1:], expected)
+
     def test_detects_current_user_reaction(self):
         client = GitHubClient(Path("/tmp"), expected_login="example-user")
         reactions = [
