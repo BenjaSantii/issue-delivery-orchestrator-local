@@ -19,12 +19,12 @@
   "interface": {
     "displayName": "Issue Delivery Orchestrator Local",
     "shortDescription": "Deliver Linear issues through a verified PR.",
-    "longDescription": "A resumable delivery workflow for Codex, Superset, standalone Vanilla, and Conductor Cloud worktrees, with bundled planning, implementation, UI review, evidence, and PR blocker-triage skills.",
+    "longDescription": "A resumable delivery workflow for Paseo, Codex, standalone Vanilla, and Conductor Cloud worktrees, with bundled planning, implementation, UI review, evidence, and PR blocker-triage skills.",
     "developerName": "benjaminlillo / local customization",
     "category": "Productivity",
     "capabilities": [
       "Linear issue planning",
-      "Codex, Superset, Vanilla, and Conductor Cloud worktree modes",
+      "Paseo, Codex, Vanilla, and Conductor Cloud worktree modes",
       "Focused implementation validation",
       "Bounded headless UI capability fallback",
       "Mobile web review with touch, keyboard, and gesture checks",

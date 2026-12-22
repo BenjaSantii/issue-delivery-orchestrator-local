@@ -5,12 +5,13 @@ slicing, implementation, focused validation, manual UI review, pull request crea
 automated review convergence.
 
 The plugin is self-contained: its orchestration engine and workflow skills live in this repository.
-It supports four fixed workspace modes. Claude Code uses the host-independent `vanilla` mode,
-or `conductor` inside a Conductor Cloud workspace:
+It supports four fixed workspace modes. Claude Code uses `paseo` inside a Paseo agent,
+`conductor` inside a Conductor Cloud workspace, and the host-independent `vanilla` mode elsewhere:
 
 - `codex`: work in a Codex app worktree and review UI through the in-app Browser, with headless
   Playwright assistance limited to demonstrated `file-upload` or `hover` capability gaps.
-- `superset`: adopt a Superset worktree and review UI through Cua Driver in a dedicated browser.
+- `paseo`: adopt the worktree of a Paseo agent and review UI through Cua Driver, or Playwright on a
+  Linux host without a display. See [Paseo](#paseo).
 - `vanilla`: adopt any user-prepared checkout or worktree from Codex CLI, without depending on a
   workspace host, and review UI through Cua Driver.
 - `conductor`: adopt a Conductor Cloud workspace (`CONDUCTOR_IS_LOCAL=0`) and review UI with
@@ -18,7 +19,7 @@ or `conductor` inside a Conductor Cloud workspace:
   agent. See [Conductor Cloud](#conductor-cloud).
 
 The orchestrator never creates a worktree. Start the session in a worktree prepared by Codex,
-Superset, or the user's normal Git tooling. Vanilla users must run the repository's local setup
+Paseo, or the user's normal Git tooling. Vanilla users must run the repository's local setup
 before starting the loop. A new run cleans tracked changes and untracked, non-ignored files before
 adoption while preserving ignored `.env`, dependency, and runtime files. Existing runs are never
 cleaned when resumed.
@@ -38,7 +39,6 @@ cleaned when resumed.
 - `$issue-delivery-playwright-review`
 - `$issue-delivery-mobile-web-review` (also packaged as the Claude Code agent `mobile-web-reviewer`)
 - `$issue-delivery-cloud-launch`
-- `$issue-delivery-superset-launch`
 
 The Browser skill, Figma connector, GitHub CLI, Cua Driver, Playwright, and the target repository's
 runtime commands remain environment capabilities. Codex Browser review is available only in Codex
@@ -99,7 +99,7 @@ review. An agent running tests is not LocalReviewer.
 - Git and GitHub CLI (`gh`) authenticated with access to this private repository.
 - Python 3.9 or newer.
 - Node.js with Corepack/pnpm for the bundled test command and the default TurboShop runtime profile.
-- Cua Driver and its operating-system permissions for Superset or Vanilla UI review.
+- Cua Driver and its operating-system permissions for Paseo or Vanilla UI review.
 - macOS `sips`, ImageMagick, or ffmpeg when a reviewer returns JPEG bytes under a `.png` filename.
 
 If HTTPS Git credentials are not already configured:
@@ -178,8 +178,7 @@ start a run with:
 ```
 
 Claude Code does not use the Codex Browser reviewer. Start it from the intended prepared checkout
-or worktree and let the engine select `vanilla` with Cua Driver. Superset-hosted worktrees continue
-to select `superset` normally.
+or worktree and let the engine select `paseo` or `vanilla`.
 
 ### Update
 
@@ -247,20 +246,19 @@ and UI evidence blocks but does not create Linear comments. Issue reads, comment
 publication, ticket publication, and evidence updates use the personal API key rather than the
 Linear MCP/app connector, so a shared OAuth identity cannot participate in the run.
 
-New runs detect their mode from `SUPERSET_WORKSPACE_PATH`, configured worktree roots, or
-unambiguous path components such as `.codex` and `superset-worktrees`. Configure custom roots when
+New runs detect their mode from `CONDUCTOR_IS_LOCAL=0`, `PASEO_AGENT_ID`, configured worktree
+roots, or unambiguous path components such as `.codex`. Configure custom roots when
 your tools use paths without those markers. Separate multiple roots with the operating system path
 separator (`:` on macOS/Linux and `;` on Windows):
 
 ```dotenv
 ISSUE_DELIVERY_CODEX_WORKTREE_ROOTS=/absolute/path/to/codex/worktrees
-ISSUE_DELIVERY_SUPERSET_WORKTREE_ROOTS=/absolute/path/to/superset/worktrees
 ```
 
-An explicit mode always overrides detection. If no Codex or Superset signal matches, the loop
+An explicit mode always overrides detection. If no signal matches, the loop
 selects Vanilla with `modeSource: vanilla-fallback`. A fallback Vanilla run requires a clean
 checkout and blocks before discarding local changes; selecting `modo vanilla` explicitly retains
-the normal new-run cleanup contract. Contradictory Codex/Superset signals still require an explicit
+the normal new-run cleanup contract. Contradictory signals still require an explicit
 choice.
 
 The `.env` is user-owned and must not be committed. On macOS, `LINEAR_API_KEY` can instead live in
@@ -304,7 +302,7 @@ the user anything.
 
 Open a new Codex or Claude Code session in the intended product worktree and invoke the
 `issue-delivery-orchestrator` skill with a Linear issue. For a host-independent CLI run, start the
-agent in the prepared checkout; Vanilla will be selected automatically when no Codex or Superset
+agent in the prepared checkout; Vanilla will be selected automatically when no other
 signal exists. The skill immediately states the chosen mode, decision source, reviewer, and
 worktree in the chat, then preserves that mode for the complete run.
 
@@ -329,7 +327,7 @@ repository's existing Playwright installation in headless mode. Upload assistanc
 file input; hover assistance uses the real pointer path, verifies `:hover`, captures the accepted
 state, moves away, and checks adjacent persistent state.
 
-In Superset and Vanilla modes, Cua Driver remains the primary reviewer. The same bounded Playwright
+In Paseo and Vanilla modes, Cua Driver remains the primary reviewer. The same bounded Playwright
 assistance is available only after Cua demonstrates an equivalent capability gap. Scripts,
 fixtures, screenshots, and receipts stay inside the ignored run directory and remain tied to the
 same commit and Local Runtime. The evidence gate rejects unsupported kinds, missing primary
@@ -356,55 +354,6 @@ command output. The `manual-revision` checkpoint requires every case to be `PASS
 with the user's own instruction. Specs approved before this section keep the previous flow. See
 `skills/issue-delivery-orchestrator/references/qa-script.md`.
 
-## Superset hosts
-
-The Grill can run on your machine and the delivery on a remote Superset host, such as a VPS. Once
-the spec and tickets are published in Linear:
-
-```bash
-python3 scripts/issue-delivery LOG-123 --base test superset-launch --host <machine-id-or-name>
-python3 scripts/issue-delivery LOG-123 --base test superset-launch --host <machine-id-or-name> --confirm
-```
-
-The first command runs the same readiness checks as `cloud-launch`, plus host online and no
-active workspace on the issue branch, and prints the plan. `--confirm` creates the workspace on
-the Linear branch and starts the agent with a first message that runs the orchestrator with
-`--mode superset` and skips the Grill, then accepts Claude Code's folder trust prompt so the
-agent reads that message. `--agent` and `--qa-agent` take a preset, a host agent config UUID or
-its label; `--model`/`--effort` and `--qa-model`/`--qa-effort` take Claude Code models (`haiku`,
-`sonnet`, `opus`, `fable`, `claude-*`). The run's QA opens in another terminal of the same
-workspace through `qa-session`, defaulting to the delivery agent with `sonnet` and `high` effort.
-`ISSUE_DELIVERY_SUPERSET_HOST`, `ISSUE_DELIVERY_SUPERSET_AGENT`, `ISSUE_DELIVERY_SUPERSET_MODEL`
-(default `opus`) and `ISSUE_DELIVERY_SUPERSET_EFFORT` can replace the flags. The host needs the
-plugin installed on that agent.
-
-## T3 Code
-
-On the machine that runs the T3 Code server, one command starts an issue in its own thread:
-
-```bash
-python3 scripts/issue-delivery LOG-123 --base test t3-launch            # plan only
-python3 scripts/issue-delivery LOG-123 --base test t3-launch --confirm  # create the thread
-```
-
-It reads the issue in Linear and blocks when it is closed, has no branch, is blocked by an open
-issue that is not its stack parent, or its branch already exists. Otherwise it creates the thread
-in a new worktree from `origin/<base>` on the Linear branch. Without approved spec and tickets
-the thread starts at the Grill, publishes both when you approve them and then delivers; with
-them it goes straight to delivery. `--provider` (default `claudeAgent`) and `--model` (default
-`opus`) pick the agent, also through `ISSUE_DELIVERY_T3_PROVIDER` and `ISSUE_DELIVERY_T3_MODEL`.
-
-Inside a T3 Code thread (`T3CODE_THREAD_ID` is set) the orchestrator picks `t3` mode. A thread
-created in the app starts on T3's own `t3/...` branch; the run switches it to the Linear branch
-when it has no commits outside the base. The reviewer follows Superset's rule: `cua-driver`, or
-`playwright` on a Linux host without a display.
-
-Fresh QA needs the calling agent. T3's CLI cannot open a thread in an existing worktree, so the
-first `qa-session` returns `needs_agent_launch` with a request in `validation/qa-launch.json`.
-The agent opens the QA thread with its `t3_thread_launch` tool (`existing_worktree`), then runs
-`qa-session --launched <threadId>`. The engine checks the thread's worktree, title, provider and
-model before it registers it. `qa-wait` and `qa-resume` use `t3 thread show` and `t3 thread send`.
-
 ## Paseo
 
 From your machine, one command starts an issue as a Paseo agent in a new worktree on a Paseo host:
@@ -423,7 +372,7 @@ Grill; with them it goes straight to delivery. `--provider` (default `claude-dev
 (default `opus`) and `--effort` pick the agent, also through `ISSUE_DELIVERY_PASEO_PROVIDER`,
 `ISSUE_DELIVERY_PASEO_MODEL` and `ISSUE_DELIVERY_PASEO_EFFORT`. A new worktree has no `.env` files
 or `node_modules`; `--setup` (or `ISSUE_DELIVERY_PASEO_SETUP`) names the command the agent runs
-first to prepare it, such as the host's Superset setup script. All of these can live in the
+first to prepare it, such as the host's setup script. All of these can live in the
 orchestrator `.env`.
 
 Inside a Paseo agent (`PASEO_AGENT_ID` is set) the orchestrator picks `paseo` mode. It refuses the

@@ -1,6 +1,6 @@
 ---
 name: issue-delivery-cua-review
-description: "Verificar historias UI y reparaciones mediante Cua Driver en el escritorio local (host) por defecto, sobre una instancia Local Runtime. Usar en runs de Issue Delivery Orchestrator en modo Superset o Vanilla; usar un escritorio Docker aislado sólo cuando el usuario lo indique y nunca editar código."
+description: "Verificar historias UI y reparaciones mediante Cua Driver en el escritorio local (host) por defecto, sobre una instancia Local Runtime. Usar en runs de Issue Delivery Orchestrator en modo Paseo o Vanilla; usar un escritorio Docker aislado sólo cuando el usuario lo indique y nunca editar código."
 ---
 
 # Cua Revision
@@ -18,8 +18,8 @@ ventanas personales.
 ## Preflight
 
 1. Exigir runtime ID, URLs, historias `UI`, resultados esperados, worktree y run ID.
-2. Confirmar mediante el estado del run que `developmentMode` sea `superset`, `t3`, `paseo` o `vanilla` y
-   `reviewerMethod` sea `cua-driver`. Si un run `superset`, `t3` o `paseo` tiene `reviewerMethod=playwright`
+2. Confirmar mediante el estado del run que `developmentMode` sea `paseo` o `vanilla` y
+   `reviewerMethod` sea `cua-driver`. Si un run `paseo` tiene `reviewerMethod=playwright`
    (host sin pantalla), no usar esta skill: corresponde `issue-delivery-playwright-review`. Para estados legacy sin modo, aceptar sólo `cua-driver`; no
    sustituir modo ni método silenciosamente.
 3. En host (por defecto), comprobar `cua-driver --version`, `cua-driver doctor` y

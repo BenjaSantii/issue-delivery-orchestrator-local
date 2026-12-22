@@ -11,7 +11,7 @@ teléfono con eventos táctiles reales y devolver evidencia reproducible.
 ## Alcance y autoridad
 
 - En modo `conductor` los resultados son evidencia del run (`provider: playwright`).
-- En `superset`, `vanilla` o `codex` son diagnóstico adicional: un `FAIL` es un finding válido, pero
+- En `paseo`, `vanilla` o `codex` son diagnóstico adicional: un `FAIL` es un finding válido, pero
   el PASS de la historia sigue saliendo del reviewer fijado por el modo.
 - En modo `conductor`, la validación móvil es siempre simulación web. No solicitar teléfono,
   ADB, dispositivo físico ni emulador nativo como requisito de cierre. Usar los perfiles de

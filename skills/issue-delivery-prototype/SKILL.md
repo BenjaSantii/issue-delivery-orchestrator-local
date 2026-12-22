@@ -29,7 +29,7 @@ directorio ignorado por git: el prototipo nunca entra en la PR.
 
 ## Cómo se ve
 
-Sigue el estilo de las páginas de Superset: la pantalla dentro de su marco, nunca a pantalla
+Muestra la pantalla dentro de su marco, nunca a pantalla
 completa, y al lado un panel con lo que cambia.
 
 **Parte siempre de [template.html](references/template.html).** Cópiala al directorio del

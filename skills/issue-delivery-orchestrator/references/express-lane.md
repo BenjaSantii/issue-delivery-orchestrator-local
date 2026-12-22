@@ -61,7 +61,7 @@ muestra como `lane`.
    principal prepara el runtime (`runtime-init`, apps necesarias, `runtime-recipe`) y ejecuta él
    mismo cada caso del QA Script según [qa-script.md](qa-script.md):
    - `UI` con el reviewer del modo, con capturas en `validation/ui/`. En Conductor y en hosts sin
-     pantalla es Playwright. En `superset`, `t3` o `paseo` con escritorio, quien quiera Playwright
+     pantalla es Playwright. En `paseo` con escritorio, quien quiera Playwright
      lo elige al crear el run con `--reviewer playwright`; el manifiesto UI debe declarar el
      reviewer del run.
    - `API` y `command` con scripts bajo `validation/qa/` contra el Local Runtime.
