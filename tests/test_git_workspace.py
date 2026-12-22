@@ -52,7 +52,7 @@ class GitWorkspaceTests(unittest.TestCase):
             remote = root / "remote.git"
             seed = root / "seed"
             checkout = root / "checkout"
-            superset = root / "superset-worktree"
+            registered = root / "registered-worktree"
             git(root, "init", "--bare", str(remote))
             git(root, "init", "-b", "development", str(seed))
             git(seed, "config", "user.email", "test@example.com")
@@ -70,31 +70,32 @@ class GitWorkspaceTests(unittest.TestCase):
                 "add",
                 "-b",
                 "benjamin/ts-12-long-linear",
-                str(superset),
+                str(registered),
                 "origin/development",
             )
-            (superset / "file.txt").write_text("preexisting\n")
-            (superset / "untracked.txt").write_text("remove\n")
-            (superset / ".env").write_text("preserve\n")
+            (registered / "file.txt").write_text("preexisting\n")
+            (registered / "untracked.txt").write_text("remove\n")
+            (registered / ".env").write_text("preserve\n")
 
             workspace = GitWorkspace(checkout)
-            result = workspace.adopt(
-                superset,
+            result = workspace.adopt_vanilla(
+                registered,
                 "benjamin/ts-12-long-linear-branch-name",
+                "development",
                 "TS-12",
             )
 
-            self.assertEqual(result.path, superset.resolve())
+            self.assertEqual(result.path, registered.resolve())
             self.assertEqual(result.branch, "benjamin/ts-12-long-linear")
-            self.assertEqual(result.created_from, "adopted:benjamin/ts-12-long-linear")
+            self.assertEqual(result.created_from, "vanilla:benjamin/ts-12-long-linear")
             self.assertEqual(result.adopted_status, ())
             self.assertEqual(
                 result.discarded_status,
                 (" M file.txt", "?? untracked.txt"),
             )
-            self.assertEqual((superset / "file.txt").read_text(), "base\n")
-            self.assertFalse((superset / "untracked.txt").exists())
-            self.assertEqual((superset / ".env").read_text(), "preserve\n")
+            self.assertEqual((registered / "file.txt").read_text(), "base\n")
+            self.assertFalse((registered / "untracked.txt").exists())
+            self.assertEqual((registered / ".env").read_text(), "preserve\n")
 
     def test_adopts_detached_codex_worktree_and_creates_issue_branch(self):
         with tempfile.TemporaryDirectory() as raw:
@@ -242,25 +243,6 @@ class GitWorkspaceTests(unittest.TestCase):
                     "test",
                     "TS-22",
                 )
-
-    def test_t3_moves_its_own_branch_to_the_linear_branch_and_rejects_others(self):
-        with tempfile.TemporaryDirectory() as raw:
-            checkout = self._conductor_checkout(Path(raw))
-            git(checkout, "branch", "-m", "t3/1f2e3d4c")
-            (checkout / ".env").write_text("preserve\n")
-
-            workspace = GitWorkspace(checkout)
-            workspace.fetch("test")
-            result = workspace.adopt_t3(checkout, "benjamin/ts-23-t3-mode", "test", "TS-23")
-
-            self.assertEqual(result.branch, "benjamin/ts-23-t3-mode")
-            self.assertEqual(result.created_from, "t3:origin/test")
-            self.assertEqual((checkout / ".env").read_text(), "preserve\n")
-            self.assertEqual(git(checkout, "branch", "--show-current"), "benjamin/ts-23-t3-mode")
-
-            git(checkout, "switch", "-c", "feature/other", "origin/test")
-            with self.assertRaisesRegex(RunBlocked, "does not match Linear branch"):
-                workspace.adopt_t3(checkout, "benjamin/ts-24-t3-mode", "test", "TS-24")
 
     def test_paseo_adopts_its_worktree_but_never_the_main_checkout(self):
         with tempfile.TemporaryDirectory() as raw:

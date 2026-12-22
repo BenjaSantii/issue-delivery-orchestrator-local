@@ -42,7 +42,7 @@ class StateTests(unittest.TestCase):
         self.assertTrue(path.is_file())
         self.assertEqual(load_state(path)["currentPhase"], "grill")
         self.assertEqual(find_runs(self.worktrees_root, "TS-1")[0]["runId"], "run-1")
-        self.assertEqual(run_mode(self.state), "superset")
+        self.assertEqual(run_mode(self.state), "vanilla")
         self.assertEqual(review_method(self.state), "cua-driver")
         self.assertEqual(self.state["discardedInitialStatus"], [])
         self.assertEqual(self.state["observabilityVersion"], 1)
@@ -58,7 +58,7 @@ class StateTests(unittest.TestCase):
         self.assertNotIn("observabilityVersion", load_state(path))
 
     def test_finds_state_inside_additional_registered_worktree(self):
-        separate_root = self.worktrees_root / "superset"
+        separate_root = self.worktrees_root / "elsewhere"
         separate_worktree = separate_root / "ts-2"
         separate_worktree.mkdir(parents=True)
         create_state(
@@ -145,7 +145,7 @@ class StateTests(unittest.TestCase):
         self.state.pop("mode")
         self.state.pop("reviewer")
 
-        self.assertEqual(run_mode(self.state), "superset")
+        self.assertEqual(run_mode(self.state), "vanilla")
         self.assertEqual(review_method(self.state), "cua-driver")
 
     def test_codex_mode_selects_browser_reviewer(self):
@@ -196,7 +196,7 @@ class StateTests(unittest.TestCase):
         self.assertEqual(run_mode(state), "conductor")
         self.assertEqual(review_method(state), "playwright")
 
-    def test_superset_mode_keeps_playwright_reviewer_for_headless_hosts(self):
+    def test_paseo_mode_keeps_playwright_reviewer_for_headless_hosts(self):
         state = create_state(
             worktree=self.worktree,
             run_id="run-headless",
@@ -206,12 +206,12 @@ class StateTests(unittest.TestCase):
             created_from="origin/test",
             adopted_head="abc",
             identities={"linear": "user@example.com", "github": "example-user"},
-            mode="superset",
+            mode="paseo",
             reviewer="playwright",
             reviewer_source="headless-host",
         )
 
-        self.assertEqual(run_mode(state), "superset")
+        self.assertEqual(run_mode(state), "paseo")
         self.assertEqual(review_method(state), "playwright")
 
     def test_rejects_reviewer_outside_the_mode(self):

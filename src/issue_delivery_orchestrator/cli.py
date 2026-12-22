@@ -34,6 +34,7 @@ from .cloud_launch import (
     stack_parent_for,
     wait_for_bootstrap,
     workspace_id_from,
+    needs_grill,
 )
 from .config import DEFAULT_CONFIG_HOME, Settings, settings
 from .credentials import CredentialProvider
@@ -108,28 +109,10 @@ from .state import (
 )
 from .util import ensure_within, read_json, run
 from . import implement_worker, observability_cli, project_checks, runtime_recipe, waits
-from .superset_launch import (
-    DEFAULT_AGENT as SUPERSET_DEFAULT_AGENT,
-    build_superset_launch,
-    create_superset_workspace,
-    accept_folder_trust,
-    existing_issue_workspace,
-    launched_terminal,
-    superset_agent_id,
-    superset_cli,
-    superset_host,
-    superset_project_id,
-)
 from .paseo_launch import (
     DEFAULT_PROVIDER as PASEO_DEFAULT_PROVIDER,
     build_paseo_launch,
     create_paseo_agent,
-)
-from .t3_launch import (
-    DEFAULT_PROVIDER as T3_DEFAULT_PROVIDER,
-    build_t3_launch,
-    create_t3_thread,
-    needs_grill,
 )
 
 
@@ -159,12 +142,12 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--implement-model", help="Model for the fresh worker of each ticket")
     result.add_argument("--qa-model", help="Conductor model for this run's fresh QA chat")
     result.add_argument("--qa-effort", help="Effort for --qa-model; defaults to the agent's")
-    result.add_argument("--qa-agent", help="Superset agent for this run's QA chat (preset, UUID or label)")
+    result.add_argument("--qa-agent", help="Paseo provider for this run's QA agent")
     result.add_argument(
         "--reviewer",
         choices=REVIEW_METHODS,
         help="Override the UI reviewer of a new run when its mode allows it, "
-        "e.g. playwright for superset",
+        "e.g. playwright for paseo",
     )
     result.add_argument(
         "--worktree",
@@ -205,56 +188,6 @@ def parser() -> argparse.ArgumentParser:
         "--confirm",
         action="store_true",
         help="Create the workspace; without it the command only prints the plan",
-    )
-    superset_parser = actions.add_parser(
-        "superset-launch",
-        help="Check that the issue has approved spec/tickets and start it on a Superset host",
-    )
-    superset_parser.add_argument(
-        "--host",
-        default=os.environ.get("ISSUE_DELIVERY_SUPERSET_HOST", ""),
-        help="Superset host (machine ID or name) that runs the delivery",
-    )
-    superset_parser.add_argument(
-        "--agent",
-        default=os.environ.get("ISSUE_DELIVERY_SUPERSET_AGENT", SUPERSET_DEFAULT_AGENT),
-        help="Agent preset or HostAgentConfig UUID on that host",
-    )
-    superset_parser.add_argument(
-        "--model",
-        default=os.environ.get("ISSUE_DELIVERY_SUPERSET_MODEL", ""),
-        help="Model for the delivery agent (default opus)",
-    )
-    superset_parser.add_argument(
-        "--effort",
-        default=os.environ.get("ISSUE_DELIVERY_SUPERSET_EFFORT", ""),
-        help="Reasoning effort for the delivery agent",
-    )
-    superset_parser.add_argument("--superset-project", help="Superset project ID")
-    superset_parser.add_argument(
-        "--confirm",
-        action="store_true",
-        help="Create the workspace and start the agent; without it the command only prints the plan",
-    )
-    t3_parser = actions.add_parser(
-        "t3-launch",
-        help="Start the issue in a T3 Code thread on this host: the Grill when spec or tickets are "
-        "missing, delivery when both are approved",
-    )
-    t3_parser.add_argument(
-        "--provider",
-        default=os.environ.get("ISSUE_DELIVERY_T3_PROVIDER", T3_DEFAULT_PROVIDER),
-        help="T3 provider instance for the thread, such as claudeAgent or claude-dev4",
-    )
-    t3_parser.add_argument(
-        "--model",
-        default=os.environ.get("ISSUE_DELIVERY_T3_MODEL", ""),
-        help="Model for the thread (default opus); aliases become T3 slugs",
-    )
-    t3_parser.add_argument(
-        "--confirm",
-        action="store_true",
-        help="Create the thread; without it the command only prints the plan",
     )
     paseo_parser = actions.add_parser(
         "paseo-launch",
@@ -506,10 +439,6 @@ def dispatch(args: argparse.Namespace) -> dict[str, Any]:
         return read_linear_issue(args.issue)
     if args.action == "cloud-launch":
         return cloud_launch(args)
-    if args.action == "superset-launch":
-        return superset_launch(args)
-    if args.action == "t3-launch":
-        return t3_launch(args)
     if args.action == "paseo-launch":
         return paseo_launch(args)
     if args.action in ("prototype-serve", "prototype-publish"):
@@ -787,112 +716,6 @@ def cloud_resume(args: argparse.Namespace) -> dict[str, Any]:
     return {**plan, "created": True, "session": session}
 
 
-def superset_launch(args: argparse.Namespace) -> dict[str, Any]:
-    configuration = settings()
-    repository = _repository(configuration.repository, None)
-    linear, credential_source = _verified_linear()
-    readiness = delivery_readiness(linear, args.issue, configuration.linear_marker_prefix)
-    if readiness["problems"]:
-        raise RunBlocked("; ".join(readiness["problems"]))
-    if not args.stack_parent:
-        drop_merged_blockers(readiness, repository, configuration.pr_target_branch)
-    stack_parent = stack_parent_for(readiness, args.stack_parent)
-    cli = superset_cli()
-    host = superset_host(cli, args.host)
-    existing = existing_issue_workspace(cli, str(host["id"]), readiness["branch"])
-    if existing:
-        raise RunBlocked(
-            f"{readiness['identifier']} already has workspace {existing.get('name')} "
-            f"({existing.get('id')}) on {host.get('name')}; continue there instead of launching again"
-        )
-    project_id = args.superset_project or superset_project_id(cli, repository)
-    location = ["--host", str(host["id"])]
-    agent = superset_agent_id(cli, location, args.agent)
-    qa_agent = superset_agent_id(cli, location, args.qa_agent) if args.qa_agent else agent
-    launch = build_superset_launch(
-        readiness,
-        configuration,
-        repository,
-        host_id=str(host["id"]),
-        project_id=project_id,
-        base=args.base,
-        stack_parent=stack_parent,
-        agent=agent,
-        model=args.model or None,
-        effort=args.effort or None,
-        implement_model=args.implement_model,
-        qa_agent=qa_agent,
-        qa_model=args.qa_model,
-        qa_effort=args.qa_effort,
-    )
-    plan = {
-        "credentialSource": credential_source,
-        "readiness": readiness,
-        "stackParent": stack_parent,
-        "host": {"id": host["id"], "name": host.get("name")},
-        "projectId": project_id,
-        "agent": launch["agent"],
-        "model": launch["model"],
-        "effort": launch["effort"],
-        "qa": launch["qa"],
-        "implementModel": launch["implementModel"],
-        "message": launch["message"],
-        "workspaceBase": launch["workspaceBase"],
-        "workspaceBaseBehindPrTarget": launch["behindTarget"],
-        "created": False,
-    }
-    if not args.confirm:
-        return plan
-    created = create_superset_workspace(cli, launch)
-    workspace = created.get("workspace") if isinstance(created.get("workspace"), dict) else created
-    terminal = launched_terminal(created)
-    if not terminal:
-        raise RunBlocked(
-            f"Workspace {workspace.get('id')} was created but Superset returned no agent terminal; "
-            "open it and start the agent with the plan's message"
-        )
-    started = accept_folder_trust(cli, location, str(workspace.get("id")), terminal)
-    return {**plan, "created": True, "workspace": workspace, "terminal": terminal, **started}
-
-
-def t3_launch(args: argparse.Namespace) -> dict[str, Any]:
-    configuration = settings()
-    repository = _repository(configuration.repository, None)
-    linear, credential_source = _verified_linear()
-    readiness = delivery_readiness(linear, args.issue, configuration.linear_marker_prefix)
-    if not args.stack_parent:
-        drop_merged_blockers(readiness, repository, configuration.pr_target_branch)
-    stack_parent = stack_parent_for(readiness, args.stack_parent)
-    launch = build_t3_launch(
-        readiness,
-        repository,
-        base=args.base,
-        stack_parent=stack_parent,
-        provider=args.provider,
-        model=args.model or None,
-        implement_model=args.implement_model,
-        qa_model=args.qa_model,
-        qa_effort=args.qa_effort,
-    )
-    plan = {
-        "credentialSource": credential_source,
-        "readiness": readiness,
-        "stackParent": stack_parent,
-        "startsAt": launch["startsAt"],
-        "provider": launch["provider"],
-        "model": launch["model"],
-        "title": launch["title"],
-        "workspaceBase": launch["workspaceBase"],
-        "message": launch["message"],
-        "created": False,
-    }
-    if not args.confirm:
-        return plan
-    created = create_t3_thread(launch)
-    return {**plan, "created": True, "threadId": created["threadId"],
-            "link": created.get("link") or (created.get("thread") or {}).get("link")}
-
-
 def prototype_action(args: argparse.Namespace) -> dict[str, Any]:
     from . import prototype
     from .linear import normalize_issue_identifier
@@ -967,7 +790,7 @@ def cloud_launch(args: argparse.Namespace) -> dict[str, Any]:
         )
     configuration = settings()
     # The launcher targets the configured product repository, not whichever workspace
-    # (for example a Superset session) the command happens to run from.
+    # (for example another project's session) the command happens to run from.
     repository = _repository(configuration.repository, None)
     linear, credential_source = _verified_linear()
     readiness = delivery_readiness(linear, args.issue, configuration.linear_marker_prefix)
@@ -1138,13 +961,6 @@ def bootstrap(
             args.base,
             issue.identifier,
         )
-    elif mode == "t3":
-        worktree = workspace.adopt_t3(
-            requested_worktree,
-            issue.branch_name,
-            args.base,
-            issue.identifier,
-        )
     elif mode == "paseo":
         worktree = workspace.adopt_paseo(
             requested_worktree,
@@ -1152,19 +968,13 @@ def bootstrap(
             args.base,
             issue.identifier,
         )
-    elif mode == "vanilla":
+    else:
         worktree = workspace.adopt_vanilla(
             requested_worktree,
             issue.branch_name,
             args.base,
             issue.identifier,
             allow_discard=mode_source != "vanilla-fallback",
-        )
-    else:
-        worktree = workspace.adopt(
-            requested_worktree,
-            issue.branch_name,
-            issue.identifier,
         )
     state = create_state(
         worktree=worktree.path,
@@ -1573,9 +1383,6 @@ def _verified_linear() -> tuple[LinearClient, str]:
 def _repository(explicit_worktree: Path | None, configured: Path | None) -> Path:
     candidates = [
         explicit_worktree,
-        Path(os.environ["SUPERSET_WORKSPACE_PATH"])
-        if os.environ.get("SUPERSET_WORKSPACE_PATH")
-        else None,
         configured,
         Path.cwd(),
     ]
@@ -1618,12 +1425,9 @@ def _requested_worktree(explicit: Path | None, mode: str | None) -> Path | None:
         return explicit
     if mode in {"codex", "vanilla", "conductor"}:
         return None
-    if mode in {None, "t3"} and os.environ.get("T3CODE_THREAD_ID", "").strip():
-        return Path.cwd()
     if mode in {None, "paseo"} and os.environ.get("PASEO_AGENT_ID", "").strip():
         return Path(os.environ.get("PASEO_AGENT_CWD") or Path.cwd())
-    raw = os.environ.get("SUPERSET_WORKSPACE_PATH")
-    return Path(raw) if raw else None
+    return None
 
 
 def _new_run_mode(
@@ -1637,34 +1441,16 @@ def _new_run_mode(
     if os.environ.get("CONDUCTOR_IS_LOCAL", "").strip() == "0":
         return "conductor", "conductor-cloud-environment"
 
-    if os.environ.get("T3CODE_THREAD_ID", "").strip():
-        return "t3", "t3-environment"
-
     if os.environ.get("PASEO_AGENT_ID", "").strip():
         return "paseo", "paseo-environment"
 
     candidate = worktree.expanduser().resolve()
-    superset_workspace = os.environ.get("SUPERSET_WORKSPACE_PATH", "").strip()
-    if superset_workspace and candidate == Path(superset_workspace).expanduser().resolve():
-        return "superset", "superset-environment"
-
-    configured_matches = _configured_mode_matches(candidate, configuration)
-    if len(configured_matches) > 1:
-        raise RunBlocked(
-            "Worktree matches both configured Codex and Superset roots. "
-            "Fix ISSUE_DELIVERY_*_WORKTREE_ROOTS or pass --mode explicitly."
-        )
-    if configured_matches:
-        return configured_matches.pop(), "configured-root"
-
-    marker_matches = _path_mode_markers(candidate)
-    if len(marker_matches) > 1:
-        raise RunBlocked(
-            f"Worktree path contains both Codex and Superset markers: {candidate}. "
-            "Pass --mode explicitly."
-        )
-    if marker_matches:
-        return marker_matches.pop(), "path-marker"
+    for root in configuration.codex_worktree_roots:
+        configured = Path(root).expanduser().resolve()
+        if candidate == configured or configured in candidate.parents:
+            return "codex", "configured-root"
+    if _has_codex_marker(candidate):
+        return "codex", "path-marker"
 
     return "vanilla", "vanilla-fallback"
 
@@ -1674,11 +1460,11 @@ def _new_run_reviewer(mode: str, explicit: str | None) -> tuple[str, str]:
         if not mode_allows_reviewer(mode, explicit):
             raise RunBlocked(
                 f"{mode} mode cannot use reviewer {explicit}; codex uses codex-browser, "
-                "superset, t3 and paseo use cua-driver or playwright, vanilla uses cua-driver and "
+                "paseo uses cua-driver or playwright, vanilla uses cua-driver and "
                 "conductor uses playwright"
             )
         return explicit, "explicit"
-    if mode in {"superset", "t3", "paseo"} and _is_headless_host():
+    if mode == "paseo" and _is_headless_host():
         return "playwright", "headless-host"
     return MODE_REVIEWERS[mode], "mode-default"
 
@@ -1692,36 +1478,8 @@ def _is_headless_host() -> bool:
     )
 
 
-def _configured_mode_matches(
-    worktree: Path,
-    configuration: Settings,
-) -> set[str]:
-    matches: set[str] = set()
-    roots = {
-        "codex": configuration.codex_worktree_roots,
-        "superset": configuration.superset_worktree_roots,
-    }
-    for mode, configured_roots in roots.items():
-        for raw_root in configured_roots:
-            root = Path(raw_root).expanduser().resolve()
-            if worktree == root or root in worktree.parents:
-                matches.add(mode)
-    return matches
-
-
-def _path_mode_markers(path: Path) -> set[str]:
-    matches: set[str] = set()
-    for part in path.parts:
-        tokens = {
-            token
-            for token in re.split(r"[^a-z0-9]+", part.casefold())
-            if token
-        }
-        if "codex" in tokens:
-            matches.add("codex")
-        if "superset" in tokens:
-            matches.add("superset")
-    return matches
+def _has_codex_marker(path: Path) -> bool:
+    return any("codex" in re.split(r"[^a-z0-9]+", part.casefold()) for part in path.parts)
 
 
 def _resolve_in_worktree(path: Path, worktree: Path) -> Path:
@@ -1827,7 +1585,7 @@ def _next_action(state: dict[str, Any]) -> str:
         )
     if (
         state.get("currentPhase") == "manual-revision"
-        and run_mode(state) in {"superset", "t3", "paseo"}
+        and run_mode(state) == "paseo"
         and review_method(state) == "playwright"
     ):
         return (

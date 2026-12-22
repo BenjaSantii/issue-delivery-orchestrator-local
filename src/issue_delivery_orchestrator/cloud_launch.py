@@ -45,6 +45,20 @@ query CloudLaunchReadiness($id: String!) {
 """
 
 
+NEEDS_GRILL = (
+    "No approved spec block (Spec ID) in the Linear description",
+    "No approved tickets block (Ticket ID) in the Linear description",
+)
+
+
+def needs_grill(readiness: dict[str, Any]) -> bool:
+    """Missing spec or tickets start the thread at the Grill; any other problem blocks the launch."""
+    others = [problem for problem in readiness["problems"] if problem not in NEEDS_GRILL]
+    if others:
+        raise RunBlocked("; ".join(others))
+    return bool(readiness["problems"])
+
+
 def delivery_readiness(
     client: LinearClient,
     identifier_or_url: str,

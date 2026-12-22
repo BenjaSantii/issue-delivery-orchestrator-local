@@ -21,18 +21,14 @@ PHASES = (
     "review-convergence",
 )
 REVIEW_METHODS = ("cua-driver", "codex-browser", "playwright")
-DEVELOPMENT_MODES = ("codex", "superset", "vanilla", "conductor", "t3", "paseo")
+DEVELOPMENT_MODES = ("codex", "vanilla", "conductor", "paseo")
 MODE_REVIEWERS = {
     "codex": "codex-browser",
-    "superset": "cua-driver",
     "vanilla": "cua-driver",
     "conductor": "playwright",
-    "t3": "cua-driver",
     "paseo": "cua-driver",
 }
 ALTERNATE_MODE_REVIEWERS = {
-    "superset": ("playwright",),
-    "t3": ("playwright",),
     "paseo": ("playwright",),
 }
 RESUMABLE_STATUSES = {"active", "blocked", "needs_user_decision", "completed_preserved"}
@@ -73,7 +69,7 @@ def create_state(
     adopted_status: Iterable[str] = (),
     discarded_status: Iterable[str] = (),
     identities: dict[str, str],
-    mode: str = "superset",
+    mode: str = "vanilla",
     reviewer: str | None = None,
     reviewer_source: str = "mode-default",
     profile: dict[str, Any] | None = None,
@@ -270,14 +266,14 @@ def run_mode(state: dict[str, Any]) -> str:
     legacy_method = str((state.get("reviewer") or {}).get("method") or "cua-driver")
     if legacy_method not in REVIEW_METHODS:
         raise OrchestrationError(f"Run has unsupported reviewer method: {legacy_method}")
-    return "codex" if legacy_method == "codex-browser" else "superset"
+    return "codex" if legacy_method == "codex-browser" else "vanilla"
 
 
 def select_review_method(state: dict[str, Any], method: str) -> dict[str, Any]:
     if state.get("mode"):
         raise RunBlocked(
-            "Reviewer is fixed by development mode; choose codex, superset, "
-            "vanilla, conductor, t3 or paseo when creating a run"
+            "Reviewer is fixed by development mode; choose codex, "
+            "vanilla, conductor or paseo when creating a run"
         )
     if method not in REVIEW_METHODS:
         raise OrchestrationError(f"Unsupported reviewer method: {method}")

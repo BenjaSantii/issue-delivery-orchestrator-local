@@ -5,8 +5,16 @@ from pathlib import Path
 from unittest.mock import patch
 
 from issue_delivery_orchestrator import paseo_launch
+from issue_delivery_orchestrator.cloud_launch import NEEDS_GRILL
 from issue_delivery_orchestrator.errors import RunBlocked
-from test_t3_launch import NO_SPEC, NO_TICKETS, readiness
+
+NO_SPEC, NO_TICKETS = NEEDS_GRILL
+
+
+def readiness(*problems):
+    return {"identifier": "LOG-9", "title": "Talleres por vendedor", "branch": "bs/log-9-talleres",
+            "specId": "SPEC-LOG-9", "ticketIds": ["TICKET-001", "TICKET-002"],
+            "problems": list(problems)}
 
 
 def build(repo, ready, **options):
@@ -42,7 +50,7 @@ class PaseoLaunchTests(unittest.TestCase):
         self.assertIn("agente de Paseo", launch["message"])
         self.assertIn("--mode paseo --base test", launch["message"])
         self.assertIn("`qa-session`", launch["message"])
-        self.assertNotIn("t3_thread_launch", launch["message"])
+        self.assertIn("issue-delivery-grill", launch["message"])
         self.assertIn("`issue-delivery-prototype` antes de los tickets", launch["message"])
 
     def test_approved_issue_goes_straight_to_delivery_after_the_worktree_setup(self):
@@ -50,8 +58,19 @@ class PaseoLaunchTests(unittest.TestCase):
         self.assertEqual(launch["startsAt"], "implement")
         self.assertIn("prepara este worktree con `bash /repo/.superset/setup.sh`", launch["message"])
         self.assertNotIn("prepara este worktree", build(self.repo, readiness())["message"])
-        self.assertIn("SPEC-LOG-9", launch["message"])
+        self.assertIn("SPEC-LOG-9 y los tickets TICKET-001, TICKET-002", launch["message"])
+        self.assertNotIn("issue-delivery-grill", launch["message"])
         self.assertEqual(launch["arguments"][launch["arguments"].index("--thinking") + 1], "high")
+
+    def test_other_problems_block_before_creating_anything(self):
+        with self.assertRaisesRegex(RunBlocked, "is Done"):
+            build(self.repo, readiness(NO_SPEC, "LOG-9 is Done; there is nothing to deliver"))
+
+    def test_qa_effort_needs_a_qa_model(self):
+        with self.assertRaisesRegex(RunBlocked, "--qa-effort requires --qa-model"):
+            build(self.repo, readiness(), qa_effort="high")
+        launch = build(self.repo, readiness(), qa_model="sonnet", qa_effort="high")
+        self.assertIn("--qa-model sonnet --qa-effort high", launch["message"])
 
     def test_without_host_or_repository_the_launch_blocks(self):
         with self.assertRaisesRegex(RunBlocked, "ISSUE_DELIVERY_PASEO_HOST"):

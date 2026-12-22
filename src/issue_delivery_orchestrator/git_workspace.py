@@ -25,27 +25,6 @@ class GitWorkspace:
     def fetch(self, base: str) -> None:
         run(["git", "fetch", "origin", "--prune"], cwd=self.repository)
 
-    def adopt(self, path: Path, expected_branch: str, issue: str) -> Worktree:
-        candidate = self._validated_worktree(path)
-        branch = run(["git", "branch", "--show-current"], cwd=candidate).stdout.strip()
-        if not branch:
-            raise RunBlocked(f"Requested worktree is in detached HEAD state: {candidate}")
-        if not _matches_issue_branch(branch, expected_branch, issue):
-            raise RunBlocked(
-                f"Worktree branch {branch} does not match Linear branch {expected_branch}"
-            )
-        self._require_ignored_runtime(candidate)
-        discarded_status = self._discard_initial_changes(candidate)
-        head, status = self._snapshot(candidate)
-        return Worktree(
-            candidate,
-            branch,
-            f"adopted:{branch}",
-            head,
-            status,
-            discarded_status,
-        )
-
     def adopt_codex(
         self,
         path: Path,
@@ -79,31 +58,6 @@ class GitWorkspace:
             mode="vanilla",
             allowed_start_branches={base},
             allow_discard=allow_discard,
-        )
-
-    def adopt_t3(
-        self,
-        path: Path,
-        expected_branch: str,
-        base: str,
-        issue: str,
-    ) -> Worktree:
-        # A thread created in the T3 app starts on T3's own t3/<name> branch; the run moves it to
-        # the Linear branch as long as that branch's history is contained in the base.
-        branch = run(["git", "branch", "--show-current"], cwd=self._validated_worktree(path)).stdout.strip()
-        if branch and not (
-            _matches_issue_branch(branch, expected_branch, issue)
-            or branch == base
-            or branch.casefold().startswith(("t3/", "t3-"))
-        ):
-            raise RunBlocked(f"T3 worktree branch {branch} does not match Linear branch {expected_branch}")
-        return self._adopt_switchable(
-            path,
-            expected_branch,
-            base,
-            issue,
-            mode="t3",
-            allowed_start_branches=None,
         )
 
     def adopt_paseo(

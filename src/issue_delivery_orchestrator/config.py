@@ -47,7 +47,6 @@ class Settings:
     linear_comments_enabled: bool
     browser_binary: str
     codex_worktree_roots: tuple[str, ...]
-    superset_worktree_roots: tuple[str, ...]
     linear_self_assignment_labels: tuple[str, ...] = ()
     project_checks: tuple["ProjectCheck", ...] = ()
     qa_rerun_effort: str = DEFAULT_QA_RERUN_EFFORT
@@ -140,9 +139,6 @@ def settings() -> Settings:
         browser_binary=os.environ.get("ISSUE_DELIVERY_BROWSER", "").strip(),
         codex_worktree_roots=_environment_paths(
             "ISSUE_DELIVERY_CODEX_WORKTREE_ROOTS"
-        ),
-        superset_worktree_roots=_environment_paths(
-            "ISSUE_DELIVERY_SUPERSET_WORKTREE_ROOTS"
         ),
     )
 

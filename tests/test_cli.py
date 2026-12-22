@@ -11,7 +11,7 @@ from issue_delivery_orchestrator.cli import (
     _mode_decision,
     _new_run_mode,
     _new_run_reviewer,
-    _path_mode_markers,
+    _has_codex_marker,
     _requested_worktree,
     parser,
     publish_linear_block,
@@ -399,24 +399,12 @@ class CliModeTests(unittest.TestCase):
                                      hashlib.sha256(path.read_bytes()).hexdigest())
             self.assertFalse(again["artifact"]["rewritten"])
 
-    def test_codex_mode_does_not_adopt_superset_environment(self):
-        with patch.dict(os.environ, {"SUPERSET_WORKSPACE_PATH": "/tmp/superset"}):
-            self.assertIsNone(_requested_worktree(None, "codex"))
-
-    def test_superset_mode_accepts_superset_environment(self):
-        with patch.dict(os.environ, {"SUPERSET_WORKSPACE_PATH": "/tmp/superset"}):
-            self.assertEqual(
-                _requested_worktree(None, "superset"),
-                Path("/tmp/superset"),
-            )
-
-    def test_vanilla_mode_does_not_adopt_superset_environment(self):
-        with patch.dict(os.environ, {"SUPERSET_WORKSPACE_PATH": "/tmp/superset"}):
-            self.assertIsNone(_requested_worktree(None, "vanilla"))
-
-    def test_conductor_mode_does_not_adopt_superset_environment(self):
-        with patch.dict(os.environ, {"SUPERSET_WORKSPACE_PATH": "/tmp/superset"}):
-            self.assertIsNone(_requested_worktree(None, "conductor"))
+    def test_only_paseo_adopts_its_environment_without_an_explicit_worktree(self):
+        with patch.dict(os.environ, {"PASEO_AGENT_ID": "agent-1", "PASEO_AGENT_CWD": "/tmp/paseo"}):
+            for mode in ("codex", "vanilla", "conductor"):
+                self.assertIsNone(_requested_worktree(None, mode))
+            for mode in (None, "paseo"):
+                self.assertEqual(_requested_worktree(None, mode), Path("/tmp/paseo"))
 
     def test_detects_conductor_from_cloud_environment(self):
         configuration = self._settings()
@@ -478,50 +466,13 @@ class CliModeTests(unittest.TestCase):
             ("codex", "path-marker"),
         )
 
-    def test_detects_superset_from_environment(self):
-        configuration = self._settings()
-        with patch.dict(
-            os.environ,
-            {"SUPERSET_WORKSPACE_PATH": "/tmp/superset/worktrees/TS-1"},
-        ):
-            self.assertEqual(
-                _new_run_mode(
-                    None,
-                    Path("/tmp/superset/worktrees/TS-1"),
-                    configuration,
-                ),
-                ("superset", "superset-environment"),
-            )
-
-    def test_detects_t3_from_its_thread_environment(self):
-        configuration = self._settings()
-        with patch.dict(os.environ, {"T3CODE_THREAD_ID": "thr-1",
-                                     "SUPERSET_WORKSPACE_PATH": ""}):
-            self.assertEqual(
-                _new_run_mode(None, Path("/tmp/.t3/worktrees/TS-1"), configuration),
-                ("t3", "t3-environment"),
-            )
-
     def test_detects_paseo_from_its_agent_environment(self):
         configuration = self._settings()
-        with patch.dict(os.environ, {"PASEO_AGENT_ID": "agent-1", "T3CODE_THREAD_ID": "",
-                                     "SUPERSET_WORKSPACE_PATH": ""}):
+        with patch.dict(os.environ, {"PASEO_AGENT_ID": "agent-1"}):
             self.assertEqual(
                 _new_run_mode(None, Path("/tmp/.paseo/worktrees/TS-1"), configuration),
                 ("paseo", "paseo-environment"),
             )
-
-    def test_detects_superset_from_path_marker_without_environment(self):
-        configuration = self._settings()
-
-        self.assertEqual(
-            _new_run_mode(
-                None,
-                Path("/tmp/.superset/worktrees/TS-1"),
-                configuration,
-            ),
-            ("superset", "path-marker"),
-        )
 
     def test_configured_root_has_priority_over_path_marker(self):
         configuration = self._settings(
@@ -531,7 +482,7 @@ class CliModeTests(unittest.TestCase):
         self.assertEqual(
             _new_run_mode(
                 None,
-                Path("/tmp/custom-worktrees/superset-project/TS-1"),
+                Path("/tmp/custom-worktrees/project/TS-1"),
                 configuration,
             ),
             ("codex", "configured-root"),
@@ -542,11 +493,11 @@ class CliModeTests(unittest.TestCase):
 
         self.assertEqual(
             _new_run_mode(
-                "superset",
+                "paseo",
                 Path("/tmp/.codex/worktrees/TS-1"),
                 configuration,
             ),
-            ("superset", "explicit"),
+            ("paseo", "explicit"),
         )
 
     def test_explicit_vanilla_does_not_depend_on_path_markers(self):
@@ -594,16 +545,6 @@ class CliModeTests(unittest.TestCase):
         self.assertEqual(decision["mode"], "conductor")
         self.assertEqual(decision["reviewer"], "playwright")
 
-    def test_ambiguous_path_requires_explicit_mode(self):
-        configuration = self._settings()
-
-        with self.assertRaisesRegex(RunBlocked, "both Codex and Superset"):
-            _new_run_mode(
-                None,
-                Path("/tmp/codex/superset/TS-1"),
-                configuration,
-            )
-
     def test_unknown_path_falls_back_to_vanilla(self):
         configuration = self._settings()
 
@@ -616,42 +557,38 @@ class CliModeTests(unittest.TestCase):
             ("vanilla", "vanilla-fallback"),
         )
 
-    def test_headless_linux_superset_host_uses_playwright(self):
+    def test_headless_linux_paseo_host_uses_playwright(self):
         with patch("issue_delivery_orchestrator.cli.sys.platform", "linux"), patch.dict(
             os.environ, {"DISPLAY": "", "WAYLAND_DISPLAY": ""}
         ):
             self.assertEqual(
-                _new_run_reviewer("superset", None),
+                _new_run_reviewer("paseo", None),
                 ("playwright", "headless-host"),
             )
             self.assertEqual(
                 _new_run_reviewer("vanilla", None),
                 ("cua-driver", "mode-default"),
             )
-            self.assertEqual(
-                _new_run_reviewer("t3", None),
-                ("playwright", "headless-host"),
-            )
 
-    def test_superset_host_with_display_keeps_cua(self):
+    def test_paseo_host_with_display_keeps_cua(self):
         with patch("issue_delivery_orchestrator.cli.sys.platform", "linux"), patch.dict(
             os.environ, {"DISPLAY": ":0"}
         ):
             self.assertEqual(
-                _new_run_reviewer("superset", None),
+                _new_run_reviewer("paseo", None),
                 ("cua-driver", "mode-default"),
             )
         with patch("issue_delivery_orchestrator.cli.sys.platform", "darwin"), patch.dict(
             os.environ, {"DISPLAY": "", "WAYLAND_DISPLAY": ""}
         ):
             self.assertEqual(
-                _new_run_reviewer("superset", None),
+                _new_run_reviewer("paseo", None),
                 ("cua-driver", "mode-default"),
             )
 
     def test_explicit_reviewer_must_fit_the_mode(self):
         self.assertEqual(
-            _new_run_reviewer("superset", "playwright"),
+            _new_run_reviewer("paseo", "playwright"),
             ("playwright", "explicit"),
         )
         with self.assertRaisesRegex(RunBlocked, "vanilla mode cannot use reviewer playwright"):
@@ -661,20 +598,17 @@ class CliModeTests(unittest.TestCase):
         decision = _mode_decision(
             {
                 "worktree": "/tmp/worktree",
-                "mode": {"name": "superset"},
+                "mode": {"name": "paseo"},
                 "reviewer": {"method": "playwright", "source": "headless-host"},
             },
-            "superset-environment",
+            "paseo-environment",
         )
 
         self.assertEqual(decision["reviewer"], "playwright")
         self.assertEqual(decision["reviewerSource"], "headless-host")
 
     def test_path_markers_do_not_match_substrings(self):
-        self.assertEqual(
-            _path_mode_markers(Path("/tmp/mycodexproject/TS-1")),
-            set(),
-        )
+        self.assertFalse(_has_codex_marker(Path("/tmp/mycodexproject/TS-1")))
 
     def _settings(self, **environment):
         profile = (

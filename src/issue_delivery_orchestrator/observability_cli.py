@@ -49,18 +49,16 @@ def configure(actions: Any) -> None:
                          help="Wait until the chat stops working, so its last turn is reported")
     actions.add_parser("publish-metrics")
     qa = actions.add_parser("qa-session",
-                            help="Create a fresh QA chat in the same Conductor or Superset workspace")
+                            help="Create a fresh QA chat in the same Conductor or Paseo workspace")
     qa.add_argument("--workspace",
-                    help="Conductor workspace ID; in Superset it defaults to SUPERSET_WORKSPACE_ID and "
-                         "in T3 to the calling thread (T3CODE_THREAD_ID), in Paseo to the calling agent "
+                    help="Conductor workspace ID; in Paseo it defaults to the calling agent "
                          "(PASEO_AGENT_ID)")
     qa.add_argument("--implementation-session",
-                    help="Calling chat; in Superset it defaults to the only live terminal")
+                    help="Calling chat; in Paseo it defaults to the calling agent")
     qa.add_argument("--url", action="append", required=True)
-    qa.add_argument("--agent", help="Superset agent (preset, config UUID or label) or T3 provider "
-                    "instance for QA; T3 defaults to the implementation thread's provider")
+    qa.add_argument("--agent", help="Paseo provider for QA (default claude-dev5)")
     qa.add_argument("--model", help="QA chat model; omitted, Conductor inherits the calling chat "
-                    "and Superset uses the spec or sonnet")
+                    "and Paseo uses the spec or sonnet")
     qa.add_argument("--effort", help="QA chat effort; requires --model, defaults to the agent's")
     qa.add_argument("--rerun", action="append", metavar="QA-ID|all",
                     help="After a repair, rerun only these cases and carry the previous PASS ones")
@@ -68,8 +66,6 @@ def configure(actions: Any) -> None:
                     help="Run file with routes, accounts and seeded data for the QA reviewer")
     qa.add_argument("--user-approved", metavar="TEXT",
                     help="The user's words allowing one QA round after manual revision")
-    qa.add_argument("--launched", metavar="THREAD_ID",
-                    help="T3 only: the QA thread the agent opened with t3_thread_launch")
     qa.add_argument("--replace", action="store_true",
                     help="Replace a stopped QA of this commit, keeping the cases it settled")
     rebased = actions.add_parser(
@@ -176,7 +172,7 @@ def wait_for_qa(state: dict[str, Any], timeout_minutes: int) -> dict[str, Any]:
     review = (state.get("qaSession") or {}).get("reviewSessionId")
     if not review:
         raise RunBlocked("No QA conversation is registered; run qa-session first")
-    if run_mode(state) in ("superset", "t3", "paseo"):
+    if run_mode(state) == "paseo":
         host = fresh_qa.qa_host(run_mode(state), (state.get("qaSession") or {}).get("workspaceId"))
         status = host.wait(review, timeout_minutes * 60, IDLE_POLL_SECONDS)
         return {"reviewSessionId": review, "status": status, **fresh_qa.outcome(state, host)}
@@ -253,7 +249,7 @@ def dispatch(state: dict[str, Any], args: argparse.Namespace, linear_factory: Ca
     if args.action == "qa-session":
         return fresh_qa.launch(state, args.workspace, args.implementation_session,
                                args.url, args.model, args.effort, args.rerun, args.brief,
-                               args.replace, args.user_approved, args.agent, args.launched)
+                               args.replace, args.user_approved, args.agent)
     if args.action == "qa-resume":
         return fresh_qa.resume(state, args.note)
     if args.action == "qa-rebase":
@@ -263,7 +259,7 @@ def dispatch(state: dict[str, Any], args: argparse.Namespace, linear_factory: Ca
         return fresh_qa.carry(state, user_approval=args.user_approved)
     if args.action == "qa-wait":
         return wait_for_qa(state, args.timeout_minutes)
-    if run_mode(state) in ("conductor", "superset", "t3", "paseo"):
+    if run_mode(state) in ("conductor", "paseo"):
         raise RunBlocked("Use qa-session to create and verify the actual QA chat")
     receipt = _artifact(state, args.receipt)
     if not isinstance(receipt, dict) or receipt.get("freshContext") is not True or (
