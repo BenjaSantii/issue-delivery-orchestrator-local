@@ -157,7 +157,7 @@ def _pr_merged_into(repository: Path, branch: str, target: str) -> bool:
 
 
 RESUME_AGENT = "claude"
-RESUME_MODEL = "opus-5-5-1m"
+RESUME_MODEL = "opus-5-6-1m"
 LAUNCH_MODELS = {"claude": RESUME_MODEL, "codex": "gpt-6.1-sol"}
 # QA replays a fixed script, so it defaults to a cheaper model than the implementer. Codex keeps
 # inheriting: its workspaces do not guarantee the Claude toolbox the QA chat would need.

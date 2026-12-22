@@ -34,7 +34,7 @@ el run completo (Implement → PR) en una VM de Conductor con el reviewer `playw
      [--agent claude|codex] [--model <id>] [--express | --grill]
    ```
 
-   Sin `--model`, Claude usa `opus-5-5-1m` y Codex `gpt-6.1-sol`. Las sesiones siempre llevan un
+   Sin `--model`, Claude usa `opus-5-6-1m` y Codex `gpt-6.1-sol`. Las sesiones siempre llevan un
    modelo explícito porque, sin modelo de QA, el QA hereda el del chat que lo llama.
 
    El modelo del chat de QA se elige en este orden: `--qa-model` del lanzamiento, las líneas
@@ -122,7 +122,7 @@ python3 <plugin-root>/scripts/issue-delivery <issue> cloud-resume --confirm  # c
 ```
 
 Busca el workspace `[<issue>] …`, bloquea si alguna de sus sesiones sigue `working` (para que
-dos agentes no compartan el worktree) y crea `Reanudación <n>` con `claude` / `opus-5-5-1m` por
+dos agentes no compartan el worktree) y crea `Reanudación <n>` con `claude` / `opus-5-6-1m` por
 defecto (`--agent`, `--model` y `--workspace` lo cambian). El mensaje retoma el run existente sin
 `--new-run` desde `nextAction`, conserva cambios sin commit y vuelve a pedir permisos como
 LocalReviewer.
