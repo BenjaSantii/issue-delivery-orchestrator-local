@@ -13,8 +13,9 @@ Ante una duda, buscar la respuesta en este orden y decidir con la primera fuente
 2. Lo que la issue de Linear pide de forma literal, con el menor alcance posible (YAGNI). Lo que no
    sea imprescindible va a `Deferred`.
 3. Las reglas del repositorio (`AGENTS.md`, `CODING_STANDARDS.md`, `docs/rules/`) y los patrones
-   existentes de la app. Si una regla del repositorio contradice el spec, gana la regla y se corrige
-   el spec antes de implementar.
+   existentes de la app. Las reglas del repositorio tienen prioridad sobre el spec. Si cumplir una
+   cambia algo que el usuario ya aprobó, preguntar antes de corregir el spec; si no lo cambia,
+   aplicarla y registrarlo.
 4. La consistencia con flujos parecidos de la misma app: mismos pasos, textos, estados vacíos,
    mensajes de error, confirmaciones y ubicación de acciones. Si dos opciones cumplen la issue,
    elegir la que el usuario ya conoce de otra pantalla y nombrar esa pantalla en el fundamento.
@@ -25,7 +26,7 @@ Ante una duda, buscar la respuesta en este orden y decidir con la primera fuente
 Devolver `NEEDS_USER_DECISION` o preguntar en el chat sólo si se cumple al menos una condición:
 
 - Mantener lo aprobado causaría un defecto real (regresión, riesgo de seguridad o de datos), o una
-  regla del repositorio obliga a cambiar un acuerdo. Si alguien sólo prefiere algo distinto de lo
+  regla del repositorio obliga a cambiar algo aprobado. Recomendar siempre cumplir la regla. Si alguien sólo prefiere algo distinto de lo
   aprobado, mantener lo aprobado sin preguntar.
 - Cambia el alcance o un comportamiento visible para el usuario, ninguna fuente de la lista lo
   determina y las opciones llevan a resultados materialmente distintos.
