@@ -1,6 +1,6 @@
 ---
 name: issue-delivery-orchestrator
-description: "Orquestar de extremo a extremo una issue de Linear en modo Codex, Superset, Vanilla o Conductor Cloud: adoptar el worktree, usar la rama de Linear, publicar spec/tickets, implementar, refactorizar, verificar la superficie afectada, crear la PR y converger blockers y Actions sin integrar otras ramas. Usar también para ajustes posteriores; cada reparación exige evidencia nueva proporcional al riesgo antes del handoff."
+description: "Orquestar de extremo a extremo una issue de Linear en modo Paseo, Conductor Cloud, Superset, T3 Code, Codex o Vanilla: adoptar el worktree, usar la rama de Linear, publicar spec/tickets, implementar, refactorizar, verificar la superficie afectada, crear la PR y converger blockers y Actions sin integrar otras ramas. Usar también para ajustes posteriores; cada reparación exige evidencia nueva proporcional al riesgo antes del handoff."
 ---
 
 # Issue Delivery Orchestrator
@@ -202,7 +202,7 @@ Considerar ciclo de reparación toda instrucción que pida ajustar, corregir o c
    Implement) que siga `issue-delivery-implement`, delegue la validación automatizada enfocada a
    `test` y deje la branch en su estado final.
 4. Declarar en el ledger del blocker la superficie afectada y la evidencia mínima necesaria: `STATIC`, `TEST`, `API_COMMAND`, `LOCAL_RUNTIME` o `UI`.
-5. Levantar Local Runtime sólo cuando la integración o el estado ejecutándose sean parte del riesgo. Para `UI`, invocar el reviewer fijado por el modo: `issue-delivery-cua-review` en `superset` o `vanilla`, `issue-delivery-browser-review` en `codex` o `issue-delivery-playwright-review` en `conductor`.
+5. Levantar Local Runtime sólo cuando la integración o el estado ejecutándose sean parte del riesgo. Para `UI`, invocar el reviewer fijado por el modo: `issue-delivery-cua-review` con `reviewerMethod=cua-driver`, `issue-delivery-browser-review` con `codex-browser` o `issue-delivery-playwright-review` con `playwright`.
 6. No invocar CUA/browser para cambios exclusivamente backend, documentación, tests, build o lógica no observable en UI. Si una reparación puede invalidar una historia UI aceptada, repetir sólo esa historia con el reviewer fijado.
 7. Si la verificación detecta un fallo, volver a `issue-delivery-implement` y repetir. Delegar la detección de ciclos y el límite de dos iteraciones fallidas a `pr-blocker-convergence`.
 8. Considerar obsoleta sólo la evidencia cuya superficie pueda verse afectada por el último cambio. Actualizar capturas publicadas cuando corresponda.
@@ -279,10 +279,6 @@ Así el chat principal no acumula el contexto de cada ticket y cada llamada rele
    lanzar otro worker nuevo con `implement-package --ticket <ID> --finding <ruta>`. No continuar la
    reparación en el principal.
 
-Runs creados antes de esta regla: si `implement-package` no existe en el plugin cargado, seguir
-entregando a `issue-delivery-implement` el spec completo, el ticket, el SHA inicial y la validación
-declarada en este chat.
-
 - Terminar primero los tickets AFK no bloqueados.
 - Pausar justo antes de un HITL y pedir la acción mínima al usuario.
 - Crear un commit descriptivo por ticket validado, sin push. Un commit no debe mezclar tickets:
@@ -333,8 +329,7 @@ implementación contra los `AGENTS.md` aplicables y ejecutar cada gate de esa re
 La revisión y sus correcciones las hace un worker nuevo, igual que en Implement: ejecutar
 `refactor-package`, lanzar el worker con `spawn` y `prompt` de la salida y esperar su resultado.
 El paquete trae el baseline del delta, el allowlist, el spec, esta referencia y la ruta del recibo.
-El principal verifica el recibo y completa el checkpoint; no revisa el diff en este chat. Si el
-plugin cargado no tiene `refactor-package`, hacer la revisión aquí como antes.
+El principal verifica el recibo y completa el checkpoint; no revisa el diff en este chat.
 
 - Allowlist: archivos cambiados por la implementación de este run y por commits preexistentes adoptados de la issue.
 - Salir del allowlist sólo para corregir una violación concreta de `AGENTS.md`; registrar regla, archivo y razón.
@@ -409,10 +404,10 @@ el reviewer web persistido y conserva los demás gates.
    reconstruir el arranque a mano; si bloquea, corregir la receta con lo aprendido y repetir.
 3. Ramificar exclusivamente por `developmentMode` y `reviewerMethod`:
 
-   - `superset` con `reviewerMethod=playwright`: seguir la rama `conductor` de abajo desde el
+   - `superset`, `t3` o `paseo` con `reviewerMethod=playwright`: seguir la rama `conductor` de abajo desde el
      checkout adoptado. Las reglas exclusivas de Conductor Cloud (QA sólo por web, credenciales
      del proyecto de Conductor) no aplican.
-   - `superset` o `vanilla` con `reviewerMethod=cua-driver`: invocar `issue-delivery-cua-review` desde el checkout adoptado.
+   - `superset`, `t3`, `paseo` o `vanilla` con `reviewerMethod=cua-driver`: invocar `issue-delivery-cua-review` desde el checkout adoptado.
      Usar el escritorio local (host) por defecto y conservar `reviewerMethod=cua-driver`:
      ejecutar `launch-browser --url <url-local>` para abrir el navegador del run.
      Usar Docker sólo cuando el usuario lo indique, creando o reanudando sólo el sandbox del run
@@ -633,8 +628,8 @@ python3 <plugin-root>/scripts/issue-delivery <issue> checkpoint --phase review-c
 
 `review-gate` consulta en vivo los `reviewThreads` inline mediante GraphQL y los comentarios
 generales de la PR. Debe bloquear mientras exista un thread automatizado sin resolver o un
-comentario general accionable de un `blockerBots` sin `+1` de la identidad GitHub configurada; los comentarios humanos
-no participan del gate automático. El checkpoint de `review-convergence` vuelve a ejecutar el
+comentario general accionable de un `blockerBots` sin `+1` de la identidad GitHub configurada. También bloquea si queda
+un thread inline humano sin resolver, que debe responder o resolver una persona. El checkpoint de `review-convergence` vuelve a ejecutar el
 mismo gate y no puede omitirse aunque el snapshot de una ronda esté incompleto o desactualizado.
 También rechaza todo `SKIP` reconocido que no figure en un resumen público. Procesar todo
 resultado pendiente con `pr-blocker-convergence` antes de reintentar. El informe final debe

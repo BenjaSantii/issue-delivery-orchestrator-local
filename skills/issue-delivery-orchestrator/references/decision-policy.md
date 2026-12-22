@@ -1,8 +1,7 @@
 # Política de decisiones
 
-Cada pregunta al usuario detiene el run hasta que responde. En LOG-486 las esperas sumaron unos 80
-minutos de un total de 2h18m, y varias preguntas tenían una respuesta deducible del spec o del
-código. Esta política dice cuándo deducir y cuándo preguntar. Es obligatoria en la vía express y
+Cada pregunta al usuario detiene el run hasta que responde, y muchas tienen una respuesta deducible
+del spec o del código. Esta política dice cuándo deducir y cuándo preguntar. Es obligatoria en la vía express y
 aplica también al flujo normal después del Grill: Implement, Refactor, revisión manual,
 reparaciones y triage de blockers. El Grill normal sigue entrevistando según su skill.
 

@@ -132,7 +132,7 @@ excepción sustentada en el spec o `AGENTS.md`; no inventar excepciones por conv
 ## Recibo y cierre
 
 Guardar un recibo Markdown bajo
-`.local-runtime/issue-delivery-orchestrator/<run-id>/validation/refactor-review.md` con:
+`.local-runtime/issue-delivery-orchestrator/<run-id>/review/refactor-review.md` con:
 
 | Gate | Resultado | Evidencia | Cambios realizados |
 | --- | --- | --- | --- |

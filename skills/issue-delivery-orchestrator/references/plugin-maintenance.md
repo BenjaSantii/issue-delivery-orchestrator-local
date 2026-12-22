@@ -11,7 +11,9 @@ El repositorio fuente es:
 ~/agent-kit/plugins/issue-delivery-orchestrator-local
 ```
 
-Codex y Claude Code instalan el plugin copiando un snapshot inmutable al caché:
+En la máquina local, Claude Code carga el plugin directamente desde esa ruta (`Read from` en
+`claude plugin list`). Las instalaciones desde GitHub, como las de Conductor, y Codex usan una copia
+por versión en el caché:
 
 - Claude Code: `~/.claude/plugins/cache/agent-kit/issue-delivery-orchestrator-local/<version>/`
 - Codex: `~/.codex/plugins/cache/agent-kit/issue-delivery-orchestrator-local/<version>/`
@@ -32,8 +34,8 @@ Editar el caché no cambia la fuente y se pierde en la siguiente instalación.
 
 ## Publicar el cambio
 
-Incrementar la versión en **ambos** manifiestos antes de reinstalar; el instalador reutiliza el
-bundle cacheado cuando la versión no cambia.
+Incrementar la versión en **ambos** manifiestos al publicar; las instalaciones con copia en caché no
+toman el cambio si la versión no cambia.
 
 - `.claude-plugin/plugin.json` → `version`
 - `.codex-plugin/plugin.json` → `version` (conserva el sufijo de build `+codex.<timestamp>`)
@@ -44,8 +46,8 @@ Validar antes de reinstalar:
 corepack pnpm test
 ```
 
-Reinstalar en Claude Code. Usar `update`, no `install`: `install` corta con "already installed" y
-deja el snapshot anterior en el caché.
+En la máquina local basta `/reload-plugins` o una sesión nueva. En una instalación desde GitHub, usar
+`update`, no `install`, que corta con "already installed":
 
 ```bash
 claude plugin marketplace update agent-kit
@@ -57,13 +59,6 @@ marketplace `agent-kit` es local, así que basta el bump de versión y volver a 
 
 ```bash
 codex plugin add issue-delivery-orchestrator-local@agent-kit
-```
-
-Los cambios sólo se cargan en una sesión o chat nueva. Para iterar sin reinstalar, Claude Code
-puede cargar la fuente en vivo:
-
-```bash
-claude --plugin-dir ~/agent-kit/plugins/issue-delivery-orchestrator-local
 ```
 
 Codex no expone un equivalente a `--plugin-dir`: cada cambio exige bump de versión y reinstalación.

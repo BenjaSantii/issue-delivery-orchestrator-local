@@ -18,8 +18,8 @@ ventanas personales.
 ## Preflight
 
 1. Exigir runtime ID, URLs, historias `UI`, resultados esperados, worktree y run ID.
-2. Confirmar mediante el estado del run que `developmentMode` sea `superset` o `vanilla` y
-   `reviewerMethod` sea `cua-driver`. Si un run `superset` tiene `reviewerMethod=playwright`
+2. Confirmar mediante el estado del run que `developmentMode` sea `superset`, `t3`, `paseo` o `vanilla` y
+   `reviewerMethod` sea `cua-driver`. Si un run `superset`, `t3` o `paseo` tiene `reviewerMethod=playwright`
    (host sin pantalla), no usar esta skill: corresponde `issue-delivery-playwright-review`. Para estados legacy sin modo, aceptar sólo `cua-driver`; no
    sustituir modo ni método silenciosamente.
 3. En host (por defecto), comprobar `cua-driver --version`, `cua-driver doctor` y

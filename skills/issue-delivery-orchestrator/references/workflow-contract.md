@@ -89,7 +89,8 @@ GitHub en vivo y exige simultáneamente:
   GitHub configurada;
 - cero reconocimientos `SKIP` que no estén incluidos en el resumen público.
 
-Los comentarios humanos quedan fuera del ciclo automático. El propio
+El ciclo automático no repara ni resuelve comentarios humanos, pero el gate bloquea mientras quede un
+thread inline humano sin resolver. El propio
 `checkpoint --phase review-convergence` repite este gate, guarda el recibo en
 `review/final-gate.json` y rechaza el cierre si cualquiera de las dos superficies tiene feedback
 pendiente. Un snapshot de ronda, por sí solo, nunca autoriza la finalización.
@@ -169,8 +170,8 @@ Las evidencias de GitHub permanecen restringidas por los permisos del repositori
   elegida. El CLI lo adopta mediante `--worktree`, acepta esa rama si su historia está contenida en
   la base o en la rama de la issue, conecta la rama de Linear y fija `reviewer.method=playwright`.
   Preparar la VM según [conductor-cloud.md](conductor-cloud.md).
-- Claude Code usa modo `vanilla` y `cua-driver` salvo que el checkout contenga una señal válida de
-  Superset o de Conductor Cloud. Nunca seleccionar `codex` sólo porque el plugin también incluya manifiesto para Codex.
+- Claude Code usa modo `vanilla` y `cua-driver` salvo que exista una señal válida de Conductor Cloud,
+  T3 Code (`T3CODE_THREAD_ID`), Paseo (`PASEO_AGENT_ID`) o Superset. Nunca seleccionar `codex` sólo porque el plugin también incluya manifiesto para Codex.
 - El orquestador nunca crea worktrees ni delega el run a un thread que solicite otro. Prohibir
   `create_thread` con entorno worktree, `git worktree add` y mecanismos equivalentes. Si el actual
   no puede adoptarse, bloquear y pedir al usuario que abra manualmente otro para que la superficie

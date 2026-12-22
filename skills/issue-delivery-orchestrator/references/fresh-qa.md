@@ -231,7 +231,7 @@ El reviewer no edita producto ni repara: ejecuta el guion aprobado sobre la app 
 reviewer web/nativo del modo y el especialista móvil cuando corresponda. Guarda scripts y
 evidencia bajo el run ignorado. Comprueba el efecto de cada operación y su lectura posterior,
 no sólo el clic, selector, toast o código HTTP.
-En Conductor esto SIEMPRE significa web y simulación de teléfono con la skill mobile-web-review;
+En Conductor esto siempre significa web y simulación de teléfono con la skill mobile-web-review;
 no pedir teléfono/ADB ni bloquear por su ausencia. Declarar las limitaciones de SO/GPS/permisos
 como no observadas y usar simulación/tests de callbacks para las reglas verificables.
 Aplicar [conductor-validation.md](conductor-validation.md): usar localhost en puertos 3001–3004

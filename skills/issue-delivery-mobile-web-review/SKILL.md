@@ -13,7 +13,7 @@ teléfono con eventos táctiles reales y devolver evidencia reproducible.
 - En modo `conductor` los resultados son evidencia del run (`provider: playwright`).
 - En `superset`, `vanilla` o `codex` son diagnóstico adicional: un `FAIL` es un finding válido, pero
   el PASS de la historia sigue saliendo del reviewer fijado por el modo.
-- En modo `conductor`, la validación móvil es SIEMPRE simulación web. No solicitar teléfono,
+- En modo `conductor`, la validación móvil es siempre simulación web. No solicitar teléfono,
   ADB, dispositivo físico ni emulador nativo como requisito de cierre. Usar los perfiles de
   navegador, teclado simulado y gestos de esta skill, también si el producto es una app Expo.
 - Web no reproduce el sistema operativo ni certifica teclado, permisos, GPS de fondo, hápticos
@@ -41,7 +41,7 @@ escuchando realmente en ese puerto; conservar los puertos internos de APIs.
    capturas en `validation/ui/`.
 4. En TurboShop, el vendedor puede probarse en Expo web con el mecanismo existente
    `EXPO_PUBLIC_E2E_WEB_AUTH=true`, sólo en el proceso del runtime local/E2E. Inspeccionar
-   `apps/sales-force-app/src/utils/web-e2e-auth.ts`, `domain/services/web-session.ts` y el launcher
+   `apps/sales-force-app/src/utils/web-e2e-auth.ts` y el launcher
    `scripts/sales-force-proposals-runtime.js` antes de declararlo inaccesible por rol. El launcher
    separa vendedor (`true`) y manager web (`false`) en puertos del mismo runtime. El flag debe
    estar presente antes de compilar el bundle; si falta, reiniciar únicamente ese Expo con su

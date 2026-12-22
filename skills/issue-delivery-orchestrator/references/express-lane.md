@@ -1,9 +1,7 @@
 # Vía express
 
-Para issues chicas y bien especificadas. En LOG-486, un fix de 50 líneas tardó 2h18m: el código
-tomó 5 minutos y el resto fueron esperas de respuestas, un Refactor sin cambios y dos sesiones de
-QA aparte con su preparación. La vía express quita esas etapas y conserva los gates que protegen
-la PR.
+Para issues chicas y bien especificadas, donde las esperas de respuestas, el Refactor y el QA aparte
+cuestan más que el código. La vía express quita esas etapas y conserva los gates que protegen la PR.
 
 | Etapa | Flujo normal | Express |
 | --- | --- | --- |

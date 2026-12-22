@@ -9,7 +9,7 @@ lint, typecheck, migraciones fuera de orden o snapshots de contrato stale.
 - **Completa**, una vez por PR, antes del push que la abre: todas las filas de la tabla que
   apliquen al delta completo.
 - **Focal**, en cada push posterior: lint y typecheck como en la tabla, los chequeos de
-  migraciones, contratos y Railway sólo si el delta del push los toca, y en vez de las suites
+  migraciones y contratos sólo si el delta del push los toca, y en vez de las suites
   completas sólo los tests relacionados con los archivos que cambiaron desde el último push
   validado. Las suites completas de unit y DB quedan para la CI de la PR; declararlas como
   `No ejecutado — modo focal, cubierto por la CI`.
@@ -40,13 +40,11 @@ Verificado contra `origin/test`. Si un workflow cambió, prevalece el workflow.
 | --- | --- | --- |
 | `validate-code` lint | Siempre | `node tools/scripts/select-direct-projects.js --base <base> --head HEAD --target lint --output-file <f>` y luego `pnpm nx run-many --target=lint --projects=<lista> -- --max-warnings=0`. Los warnings fallan. |
 | `validate-typescript` | Siempre | `pnpm nx affected --target=typecheck --base=<base> --head=HEAD --parallel=1` |
-| `validate-code` unit tests | Completa | Mismo selector con `--target test`; `pnpm nx run-many --target=test --projects=<lista> --parallel=1 -- --runInBand` |
+| `validate-typescript` unit tests | Completa | Mismo selector con `--target test`; `pnpm nx run-many --target=test --projects=<lista> --parallel=1 -- --runInBand` |
 | Unit tests relacionados | Focal | Por proyecto afectado, `pnpm nx run <proyecto>:test -- --runInBand --findRelatedTests <archivos del delta del push>` |
-| `validate-code` DB tests | Completa, si hay proyectos con `test:db` en el delta | Selector con `--target test:db`; requiere Postgres del Local Runtime. Sin base de datos disponible, registrar `No ejecutado` con motivo. En modo focal, sólo los specs de DB de los módulos tocados en el push. |
-| `validate-migrations` | Hay migraciones nuevas o movidas | Leer `tools/scripts/validate-pr-migrations.js` en `origin/<target>` para sus variables. Ejecutarlo en un checkout desechable bajo el directorio del run con un merge temporal de `origin/<target>`; nunca integrar la target en la branch. |
-| `shipment-mobile-compatibility` | Cambios en `apps/shipment-mobile-bff` o en contratos que expone | `pnpm nx run shipment-mobile-bff:contract-snapshot` y `pnpm nx run shipment-mobile-bff:compatibility-gate`. Si el snapshot cambia de forma intencional, commitearlo junto con el cambio. |
-| `railway-config` | Cambios en `.railway/**` | `pnpm railway:check`. El `plan` y el `apply` requieren credenciales: `No ejecutado`. |
-| `supplier-availability-contract` | Rutas de `paths` del workflow | Los comandos jest y typecheck del workflow. |
+| `validate-typescript` DB tests | Completa, si hay proyectos con `test:db` en el delta | Selector con `--target test:db`; requiere Postgres del Local Runtime. Sin base de datos disponible, registrar `No ejecutado` con motivo. En modo focal, sólo los specs de DB de los módulos tocados en el push. |
+| `validate-code` migraciones | Hay migraciones nuevas o movidas | Leer `tools/scripts/validate-pr-migrations.js` en `origin/<target>` para sus variables. Ejecutarlo en un checkout desechable bajo el directorio del run con un merge temporal de `origin/<target>`; nunca integrar la target en la branch. |
+| Contrato de `shipment-mobile-bff` (sin workflow en `test`) | Cambios en `apps/shipment-mobile-bff` o en contratos que expone | `pnpm nx run shipment-mobile-bff:contract-snapshot` y `pnpm nx run shipment-mobile-bff:compatibility-gate`. Si el snapshot cambia de forma intencional, commitearlo junto con el cambio. |
 
 Además, chequear estos patrones que CI no siempre cubre y que ya bloquearon PRs:
 

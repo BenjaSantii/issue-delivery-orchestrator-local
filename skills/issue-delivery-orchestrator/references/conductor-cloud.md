@@ -79,7 +79,7 @@ según [fresh-qa.md](fresh-qa.md). Reutilizar el runtime de la VM, sin heredar e
 Generador ni ejecutar un CLI de modelo anidado. El controlador publica métricas de tickets/fases
 según [run-metrics.md](run-metrics.md); tokens no atribuibles se marcan shared o N/D.
 
-Conductor SIEMPRE valida por web, incluida toda historia móvil. No pedir teléfono, ADB ni
+Conductor siempre valida por web, incluida toda historia móvil. No pedir teléfono, ADB ni
 emulador nativo para cerrar QA. Usar `issue-delivery-mobile-web-review` con perfiles de teléfono,
 teclado simulado y gestos. Las limitaciones de teclado/GPS/permisos reales se documentan, y las
 reglas/callbacks se verifican con simulación y tests focalizados, sin certificar el SO nativo.

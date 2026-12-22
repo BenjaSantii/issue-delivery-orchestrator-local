@@ -8,7 +8,7 @@ description: "Verificar historias UI y reparaciones con Playwright (Chromium hea
 Actuar como verificador de UI, no como implementador. Probar comportamiento observable contra el
 spec aprobado y producir el mismo contrato de evidencia que Cua Revision, declarando
 `provider: playwright`.
-En Conductor, incluso las historias móviles se validan SIEMPRE en navegador con la skill
+En Conductor, incluso las historias móviles se validan siempre en navegador con la skill
 `issue-delivery-mobile-web-review`. No solicitar dispositivo/ADB ni devolver NATIVE-ONLY por
 limitaciones de simulación; documentarlas sin afirmar que se observó el SO nativo.
 Aplicar [conductor-validation.md](../issue-delivery-orchestrator/references/conductor-validation.md):
@@ -25,7 +25,7 @@ escriben datos. No aprobar por toast/200 ni usar la conversación del implementa
 1. Exigir runtime ID, URLs locales, historias `UI`, resultados esperados, worktree, run ID y SHA
    actual.
 2. Confirmar mediante el estado del run que `reviewerMethod` sea `playwright` y que
-   `developmentMode` sea `conductor`, o `superset` en un host sin pantalla. No sustituir modo ni
+   `developmentMode` sea `conductor`, o que `superset`, `t3` o `paseo` tengan `reviewerMethod=playwright`. No sustituir modo ni
    método. Las reglas de Conductor de arriba (validación sólo web, conductor-validation.md) aplican
    sólo en modo `conductor`.
 3. Ejecutar

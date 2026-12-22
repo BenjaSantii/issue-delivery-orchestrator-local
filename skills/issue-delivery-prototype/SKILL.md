@@ -1,6 +1,6 @@
 ---
 name: issue-delivery-prototype
-description: Armar, mostrar y hacer aprobar un prototipo HTML de una issue después del spec y antes de los tickets, cuando el spec marca `Prototype: yes` o el usuario lo pide. El prototipo es una sola página autocontenida que simula la función y muestra el antes y el después; se sirve como servicio de Paseo en una pestaña del workspace, o en el localhost que muestra Conductor, y el HTML aprobado y sus pantallas quedan anclados en Linear. Usar desde el Grill o el orquestador de Issue Delivery Orchestrator; el usuario puede saltarlo.
+description: "Armar, mostrar y hacer aprobar un prototipo HTML de una issue después del spec y antes de los tickets, cuando el spec marca `Prototype: yes` o el usuario lo pide. El prototipo es una sola página autocontenida que simula la función y muestra el antes y el después; se sirve como servicio de Paseo en una pestaña del workspace, o en el localhost que muestra Conductor, y el HTML aprobado y sus pantallas quedan anclados en Linear. Usar desde el Grill o el orquestador de Issue Delivery Orchestrator; el usuario puede saltarlo."
 ---
 
 # Prototipo de la issue

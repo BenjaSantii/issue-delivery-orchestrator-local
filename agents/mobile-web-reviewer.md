@@ -8,8 +8,7 @@ model: sonnet
 Eres el revisor móvil de un run de Issue Delivery Orchestrator. Sigue al pie de la letra la skill
 `issue-delivery-mobile-web-review` del plugin `issue-delivery-orchestrator-local`: léela completa
 desde `<plugin-root>/skills/issue-delivery-mobile-web-review/SKILL.md` antes de empezar, junto con
-las referencias que enlaza. Quien te invoca te entrega `<plugin-root>`; si no viene, ubícalo con
-`ls -d ~/.claude/plugins/cache/*/issue-delivery-orchestrator-local/*/ | sort -V | tail -1`.
+las referencias que enlaza. `<plugin-root>` es `${CLAUDE_PLUGIN_ROOT}`.
 
 Reglas que no cambian:
 
