@@ -8,7 +8,7 @@
 | `implement` | Spec y tickets | Commits locales o NO_OP por ticket |
 | `refactor` | Diff de implementación | Cumplimiento AGENTS y gates de arquitectura validado. En `Lane: express` el motor la registra como `skipped` |
 | `manual-revision` | Runtime y stories | Evidencia por story y findings cerrados |
-| `pr-creation` | Commits, evidencias, paridad CI y, fuera de Conductor, review previa del HEAD (`record-pre-review`) | PR no draft hacia `<target>` con bloque de validación del HEAD (`publish-validation`) |
+| `pr-creation` | Commits, evidencias y paridad CI | PR no draft hacia `<target>` con bloque de validación del HEAD (`publish-validation`) |
 | `review-convergence` | PR, bots y Actions | PR lista para reviewer humano, con bloque de validación del HEAD final |
 
 Completar una fase con:
@@ -28,7 +28,7 @@ Todo artifact debe estar dentro del worktree. El motor rechaza paths externos.
   máximo explícitos. No ampliar ese permiso ni revocar una cancelación por un "continúa".
 
 - Reparación por ticket: 3 ciclos.
-- Revisión UI-reparación: 5 ciclos.
+- Revisión UI-reparación: 2 ciclos.
 - Review remoto: hasta 4 rondas. TurboShop usa 600 segundos de quietud, 1200 segundos de espera
   máxima por ronda y polling cada 15 segundos.
 - Target de PR: siempre `git.prTarget` del perfil activo.
@@ -146,21 +146,19 @@ Las evidencias de GitHub permanecen restringidas por los permisos del repositori
 ## Persistencia
 
 - Todo run nuevo exige `--worktree`. Un `--mode` explícito tiene prioridad. Sin él, el CLI detecta
-  Conductor Cloud mediante `CONDUCTOR_IS_LOCAL=0`, y Codex o Superset mediante
-  `SUPERSET_WORKSPACE_PATH`, raíces configuradas o componentes
-  inequívocos de la ruta; sin coincidencias selecciona Vanilla con
+  Conductor Cloud mediante `CONDUCTOR_IS_LOCAL=0`, Paseo mediante `PASEO_AGENT_ID` y Codex mediante
+  raíces configuradas o componentes inequívocos de la ruta; sin coincidencias selecciona Vanilla con
   `modeSource=vanilla-fallback`. Una detección contradictoria bloquea. El modo no cambia después de
   crear el estado.
 - Modo `codex`: la app crea primero un worktree del chat, normalmente detached; el CLI lo adopta,
   conecta la rama local/remota de Linear o crea la rama desde `origin/<base>`, y fija
   `reviewer.method=codex-browser`. Fijar el chat y no archivarlo ni hacer Handoff a Local antes del
   merge y cleanup; el estado ignorado del run permanece en ese worktree.
-- Modo `superset`: Superset crea primero el worktree en la rama de Linear; el CLI lo adopta mediante
-  `--worktree` o `SUPERSET_WORKSPACE_PATH` y fija `reviewer.method=cua-driver`. Si el host es Linux
-  sin `DISPLAY` ni `WAYLAND_DISPLAY`, fija `reviewer.method=playwright` con
-  `reviewer.source=headless-host`; `--reviewer playwright` lo fuerza en cualquier host. El anuncio
-  inicial agrega `modeDecision.reviewerSource` cuando el reviewer no es el del modo por defecto.
-  Las reglas exclusivas de Conductor Cloud siguen dependiendo del modo `conductor`.
+- Modo `paseo`: agente de Paseo (`PASEO_AGENT_ID`) en un workspace con worktree. El CLI acepta cualquier
+  rama inicial sin commits fuera de la base, la cambia a la rama de Linear y fija
+  `reviewer.method=cua-driver`. Si el host es Linux sin `DISPLAY` ni `WAYLAND_DISPLAY`, fija
+  `reviewer.method=playwright` con `reviewer.source=headless-host`; `--reviewer playwright` lo fuerza
+  en cualquier host.
 - Modo `vanilla`: el usuario o su herramienta crea/prepara el checkout o worktree y ejecuta su
   setup local antes del loop. El CLI lo adopta mediante `--worktree`, permite partir desde la rama
   base, un detached HEAD seguro o la rama de la issue, conecta la rama de Linear y fija
@@ -170,20 +168,19 @@ Las evidencias de GitHub permanecen restringidas por los permisos del repositori
   elegida. El CLI lo adopta mediante `--worktree`, acepta esa rama si su historia está contenida en
   la base o en la rama de la issue, conecta la rama de Linear y fija `reviewer.method=playwright`.
   Preparar la VM según [conductor-cloud.md](conductor-cloud.md).
-- Claude Code usa modo `vanilla` y `cua-driver` salvo que exista una señal válida de Conductor Cloud,
-  T3 Code (`T3CODE_THREAD_ID`), Paseo (`PASEO_AGENT_ID`) o Superset. Nunca seleccionar `codex` sólo porque el plugin también incluya manifiesto para Codex.
+- Claude Code usa modo `vanilla` y `cua-driver` salvo que exista una señal válida de Conductor Cloud
+  o de Paseo (`PASEO_AGENT_ID`). Nunca seleccionar `codex` sólo porque el plugin también incluya manifiesto para Codex.
 - El orquestador nunca crea worktrees ni delega el run a un thread que solicite otro. Prohibir
   `create_thread` con entorno worktree, `git worktree add` y mecanismos equivalentes. Si el actual
   no puede adoptarse, bloquear y pedir al usuario que abra manualmente otro para que la superficie
   ejecute su setup local.
-- La adopción valida mismo repositorio y `.local-runtime` ignorado. Superset exige branch exacta de
-  Linear o prefijo truncado con el mismo ID. Codex sólo permite detached HEAD o esa misma branch.
+- La adopción valida mismo repositorio y `.local-runtime` ignorado. Codex sólo permite detached HEAD o esa misma branch.
   Vanilla permite además partir desde la branch base declarada. Antes de iniciar un run nuevo,
   descartar cambios trackeados y archivos no trackeados no ignorados; preservar `.env`,
   dependencias, `.local-runtime` y cualquier otro archivo ignorado. Registrar el snapshot previo en
   `discardedInitialStatus` y exigir un status limpio después. No ejecutar esta limpieza al reanudar.
-- Browser sólo opera dentro de un run modo Codex abierto en la app. Cua opera en modo Superset o
-  Vanilla. Playwright es el reviewer principal en modo Conductor y en modo Superset sobre un host
+- Browser sólo opera dentro de un run modo Codex abierto en la app. Cua opera en modo Paseo o
+  Vanilla. Playwright es el reviewer principal en modo Conductor y en modo Paseo sobre un host
   sin pantalla. En los demás modos, Playwright headless puede asistir exclusivamente una story con brecha demostrada de
   `file-upload` o `hover`, sobre el mismo SHA/runtime y con recibo bajo el run; el provider continúa
   siendo el reviewer principal. No cambiar provider o modo silenciosamente. Leer
@@ -196,7 +193,7 @@ Las evidencias de GitHub permanecen restringidas por los permisos del repositori
 - Un run existente nunca cambia de worktree por una actualización del orquestador.
 - Después de iniciar o reanudar, anunciar inmediatamente en el chat `modeDecision.mode`,
   `modeDecision.source`, `modeDecision.reviewer` y `modeDecision.worktree`. No continuar al Grill
-  sin ese anuncio. Para `vanilla-fallback`, explicar que no se detectaron señales Codex/Superset.
+  sin ese anuncio. Para `vanilla-fallback`, explicar que no se detectaron señales de otro modo.
 - `--new-run` crea otro sólo si la branch no está asociada a un worktree.
 - `runtime-init --fresh` permite registrar otro runtime sin limpiar los anteriores.
 - Al finalizar el loop sólo se detienen procesos.
